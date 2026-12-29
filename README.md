@@ -1,3 +1,116 @@
+<a name="performance"></a>
+
+<h1 align="center">Performance</h1>
+
+<h3 align="center">Drag timer, dyno, braking, G-force, ethanol and live engine gauges, in one app for BMW iDrive 7.</h3>
+
+<p align="center">
+  <img src="docs/media/performance/home.webp" alt="Performance home screen: live values, best 0-60, 60-130, quarter mile and wheel power, and a tile for each tool" width="100%">
+</p>
+
+<p align="center">
+  <b><a href="#install-performance">Install</a></b> &nbsp;·&nbsp;
+  <b><a href="#whats-in-it">What's in it</a></b> &nbsp;·&nbsp;
+  <b><a href="#bring-over-your-old-history">Old history</a></b> &nbsp;·&nbsp;
+  <b><a href="#good-to-know">Good to know</a></b> &nbsp;·&nbsp;
+  <b><a href="#the-original-project">The original project</a></b>
+</p>
+
+This repository is a fork of [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps).
+It adds **Performance** (`apps/venzr_performance`), which puts five of that project's apps behind one tile: Drag Timer,
+Virtual Dyno, Brake Test, G-Force and Flex Fuel. They share one home screen, one look and one set of units, and
+there are new live engine pages. All the original apps are still here too.
+
+> **Use it at your own risk.** This is an unofficial hobby project, not affiliated with or endorsed by BMW AG. You are
+> changing your own head unit. Use it on a closed track or with the car parked, and keep your eyes on the road.
+> Performance is new and has run in very few cars, so check its numbers before you rely on them.
+
+## Install Performance
+
+You need a BMW with iDrive 7 (MGU) that already has root SSH and the
+[MGU Store](https://github.com/robertnisipeanu/mgu-store) on it. Do this with the car parked.
+
+1. In the MGU Store, open **Settings → Add source**.
+2. Enter `venzr/idrive7-apps-venzr`, branch `main`.
+3. Install **Performance**. The car builds the app itself, so give it a few minutes.
+
+To update later, refresh the source and update Performance in the Store. Updating keeps your runs. Uninstalling may not.
+
+## What's in it
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/media/performance/launch.webp" alt="Launch page" width="100%"><br><b>Launch and Rolling</b><br><sub>0-60, 0-100, 1/8 and 1/4 mile with trap speeds; rolling 60-130 and 130-160 mph. Best times and history, with downhill runs kept out of the bests.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/performance/dyno.webp" alt="Dyno page" width="100%"><br><b>Dyno</b><br><sub>Power and torque curves from a full-throttle pull, at the wheels (whp, wtq) or the crank. Saved pulls to compare.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/media/performance/braking.webp" alt="Braking page" width="100%"><br><b>Braking</b><br><sub>60-0 and 100-0 mph distance and time, how hard you braked, and a brake fade check.</sub></td>
+<td valign="top"><img src="docs/media/performance/gforce.webp" alt="G-Force page" width="100%"><br><b>G-Force</b><br><sub>Live grip in every direction, peaks for this drive and all-time records.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/media/performance/replay.webp" alt="Replay page" width="100%"><br><b>Recorder and Replay</b><br><sub>Can keep the last minute of driving, save it on a hard stop or at full power, and play it back. Off until you turn it on.</sub></td>
+<td valign="top"><img src="docs/media/performance/ethanol.webp" alt="Ethanol page" width="100%"><br><b>Ethanol</b><br><sub>Ethanol content, tank and history, plus a pre-pull check, a pull check and how much ethanol your stations' E85 really has.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/media/performance/live-gauges.webp" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap <i>Live</i> on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-cylinders.webp" alt="Live cylinders page" width="100%"><br><b>Live: Cylinders</b><br><sub>Misfires of each cylinder this drive, timing of each cylinder and knock.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/media/performance/live-temps.webp" alt="Live temperatures page" width="100%"><br><b>Live: Temps and Fuel</b><br><sub>Oil, coolant, charge air, gearbox, radiator, exhaust; fuel trims, load and battery.</sub></td>
+<td valign="top"><img src="docs/media/performance/fill-up.webp" alt="Fill-up page" width="100%"><br><b>Fill-up</b><br><sub>How many gallons of E85 and pump gas to add for the blend you want.</sub></td>
+</tr>
+</table>
+
+<sub>The screenshots show sample data.</sub>
+
+- **US units by default:** mph, feet, °F, psi, gallons, whp and wtq, 12-hour times and MM/DD/YYYY dates. *Settings → Units*
+  switches speeds, temperatures, pressures and dates to metric. Power, torque, distance and fuel volume have their own settings.
+- **Set your car's weight** (Dyno → Settings), with you and fuel in it. The dyno's numbers depend on it.
+- **Your tune** (Ethanol → Sensor): MHD, bootmod3 or other. Whether a car reports its ethanol content depends on the
+  car and the tune. If yours doesn't, you can set it by hand.
+
+## Bring over your old history
+
+If you used the separate apps before, the Store item **Performance: bring over old history** copies their runs, pulls,
+stops, records, recordings, ethanol history and some settings into Performance.
+
+1. Install Performance and **open it once**.
+2. Install **Performance: bring over old history**.
+3. Open Performance and stay on the home screen for about 30 seconds. It says what was added.
+
+It runs once, with root access, because apps on the head unit can't read each other's files. It only reads the old apps'
+files and never changes them. The code is in [`kit/history-import`](kit/history-import/import.sh).
+
+> **Still being worked on.** It passes its tests in a simulated car, but the first try in a real one brought nothing over.
+> Keep the old apps installed until you see your runs in Performance.
+
+## Good to know
+
+- **Reading only.** Performance never writes to a control unit. The Live and Ethanol pages stop asking the engine computer when
+  you leave them. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
+- **Engine support.** Knock and per-cylinder timing are read only from the DME8FF engine computers (G-series B48, B58, S58 and
+  some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
+  doesn't answer is left out and listed at the bottom of the page.
+- **One app at a time.** Close Live Data, M Vitals and the old separate apps while you use Performance, so they don't all
+  ask the engine computer at once.
+- **Your data stays in the car.** Runs and fill-ups, including where you filled up, are saved in the app's own folder.
+- **The font** is [Saira](https://fonts.google.com/specimen/Saira) (SIL Open Font License), not BMW's own.
+- **"Demo" or "Sample data"** on a page means those numbers don't come from your car.
+
+**Something wrong?** [Open an issue](https://github.com/venzr/idrive7-apps-venzr/issues) with your car's model and engine, your
+tune and a photo of the screen. For ethanol, a photo of the Sensor page helps most.
+
+**Credits.** The measuring behind these tools, the app kit and the rest of this repository are the work of
+[cauliflowermossgrape](https://github.com/cauliflowermossgrape) and contributors, and Flex Fuel is by StepwiseCord804. Licences are in
+[`LICENSE`](LICENSE) and the app's [`NOTICE`](apps/venzr_performance/NOTICE).
+
+---
+
+<a name="the-original-project"></a>
+
+> **From here on, this is the original project's guide**, for all of its apps and for building your own. Its install steps
+> use the original repository. For Performance, use the source above.
+
 **English** | [中文 (Chinese translation)](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский (Russian translation)](README.ru.md) | [한국어 수정본](README.ko.md) | [Español](README.es.md)
 
 <h1 align="center">Idrive Custom Apps</h1>
@@ -210,6 +323,7 @@ the unit and kept across reboots.
 
 | App | What it does |
 |---|---|
+| **Performance** (this fork) | Drag Timer, Virtual Dyno, Brake Test, G-Force and Flex Fuel in one app, with live engine pages. See [the top of this page](#performance). |
 | **Redline** | <b>On the centre screen</b><ul><li>Live Cockpit tach: rev bar, rpm, gear, speed and 12 shift lights.</li><li>Shift point: the lights, gear and a SHIFT prompt turn red (optional strobe and screen flash).</li><li>Grades every hand upshift aimed at the shift point (EARLY / SPOT ON / LATE / LIMITER), with a shift log and accuracy stats.</li><li>Cold-engine guard: a lower shift point until the oil is warm; optionally a yellow shift band on the rev bar when warm.</li><li>Oil, coolant and intake air temperatures.</li><li>Diesel and petrol defaults, read from the car; any of them can be set by hand.</li></ul><b>On the windscreen HUD</b>, by <a href="https://github.com/biscotit">@biscotit</a> (experimental, needs <a href="https://github.com/robertnisipeanu/idrive-apps">cluster-render</a>)<ul><li>Shift lights timed to your reaction, the gear with D / S / M, downshift arrows (every gear you can drop, or the best one), shift grades and up to four readouts.</li><li>KNOCK when the engine pulls timing, and your launch time (0-100 km/h or 0-60 mph) against your best.</li><li>Nine layouts, including three after BMW M's own HUDs (F80 M3/M4, G80 M3/M4, E60 M5).</li><li>Colour schemes, shift-light styles and gear font, set up on the <i>HUD looks</i> page with a live preview.</li><li>One HUD for every mode, or a Sport HUD and a Comfort / Eco Pro HUD of its own (or none in Comfort).</li><li>While the phone rings, the tach gives way to BMW's call card and comes back 2 s after.</li></ul><b>It learns your car</b> (shown, frozen or reset on the <i>Learned</i> page)<ul><li>The real rev limit, from the limiter.</li><li>A shift point per gear, from the torque curve and gear ratios.</li><li>Your reaction time, so the lights flash early enough.</li><li>Shifts the gearbox makes in D / S aren't graded or learned from.</li></ul>Details in <a href="apps/redline/README.md">apps/redline/README.md</a>. |
 | **Virtual Dyno** | Do a full-throttle pull in one gear and get a power and torque curve, calculated from acceleration, car weight, air drag and rolling resistance. *Calculation*: as before 1.7 (the default: the acceleration sensor alone), or the 1.7 model, being tried on cars: the car's spinning parts (wheels and engine side, by the gear's ratio, so pulls in 2nd and 3rd agree), the road's slope (from the cruise just before the pull), and the acceleration sensor's shape anchored to the wheel speed over the whole pull (taking off the body's squat and the sensor's lag; the speed arrives only 10 times a second, too coarse for its own slope). Optionally corrected to standard air (SAE J1349 or DIN 70020, the pressure read from the engine computer while the Dyno screen shows); the engine computer's own torque gives the drivetrain loss it implies, to check yours against. `apps/dyno/physics.js` has the model; `kit/tools/test_dyno.js` checks it against a made-up car whose power is known, its signals timed as the car sends them. Settings for weight, body shape, drivetrain loss, hp/PS/kW and Nm/lb-ft/kgm. The rpm axis on Auto ends at 6000 for a diesel and 8000 for a petrol (*Engine* setting, as in Redline). Runs are saved; pin one as a baseline to see ± on every new pull (since 1.7 the first and last moments of a pull are left out in every mode, so a curve starts a little higher and ends a little lower than one saved before). Optional overlay of the engine computer's own torque reading. |
 | **Brake Test** | 100-0 and 200-0 km/h (or 60-0 and 100-0 mph): distance, time, peak deceleration and a deceleration trace. The start crossing is interpolated between samples, so results don't depend on the sample rate. Optionally, stops corrected to a flat road (the slope is read standing after the stop). A brake-fade chart compares your last stops and warns when distances grow. Bests plus full history. |
@@ -1056,6 +1170,7 @@ kit/runtime/          app runtime: mgu.js (platform glue), record.js + display.j
 kit/renderd/          mgu-renderd: the GPU renderer service (mgu-render: C, GLES2, Wayland/ivi),
                       GPL-3.0-or-later; prebuilt/ = the ready binary + the source fingerprint it
                       was built from; inputgate/ = the controller gate
+kit/history-import/   the Store item that copies the old apps' history into Performance (this fork)
 kit/platform/         permissions template used by build.py
 kit/tools/            build.py, make_kit.py, preview.js, emu.js + hu-stub.js (the live emulator),
                       make_gif.sh, make_icon.js, render_icons.py, bake_fonts.py, extract_sdk.js,
