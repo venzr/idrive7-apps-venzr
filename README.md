@@ -2,24 +2,25 @@
 
 <h1 align="center">Performance</h1>
 
-<h3 align="center">Drag timer, dyno, braking, G-force, ethanol and live engine gauges, in one app for BMW iDrive 7.</h3>
+<h3 align="center">Drag timer, dyno, data logger, G-force, ethanol and live engine gauges, in one app for BMW iDrive 7.</h3>
 
 <p align="center">
-  <img src="docs/media/performance/home.webp" alt="Performance home screen: live values, best 0-60, 60-130, quarter mile and wheel power, and a tile for each tool" width="100%">
+  <img src="docs/media/performance/home.webp" alt="Performance home screen: live values along the top, best 0-60, quarter mile and 60-130, wheel power with its curve, and a card for each other tool" width="100%">
 </p>
 
 <p align="center">
   <b><a href="#install-performance">Install</a></b> &nbsp;·&nbsp;
   <b><a href="#whats-in-it">What's in it</a></b> &nbsp;·&nbsp;
+  <b><a href="#log-a-pull-for-your-tuner">Logging</a></b> &nbsp;·&nbsp;
   <b><a href="#bring-over-your-old-history">Old history</a></b> &nbsp;·&nbsp;
   <b><a href="#good-to-know">Good to know</a></b> &nbsp;·&nbsp;
   <b><a href="#the-original-project">The original project</a></b>
 </p>
 
 This repository is a fork of [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps).
-It adds **Performance** (`apps/venzr_performance`), which puts five of that project's apps behind one tile: Drag Timer,
-Virtual Dyno, Brake Test, G-Force and Flex Fuel. They share one home screen, one look and one set of units, and
-there are new live engine pages. All the original apps are still here too.
+It adds **Performance** (`apps/venzr_performance`), which puts four of that project's apps behind one tile: Drag Timer,
+Virtual Dyno, G-Force and Flex Fuel. They share one home screen, one look and one set of units, and
+there are new live engine pages and a data logger. All the original apps are still here too.
 
 > **Use it at your own risk.** This is an unofficial hobby project, not affiliated with or endorsed by BMW AG. You are
 > changing your own head unit. Use it on a closed track or with the car parked, and keep your eyes on the road.
@@ -44,7 +45,7 @@ To update later, refresh the source and update Performance in the Store. Updatin
 <td width="50%" valign="top"><img src="docs/media/performance/dyno.webp" alt="Dyno page" width="100%"><br><b>Dyno</b><br><sub>Power and torque curves from a full-throttle pull, at the wheels (whp, wtq) or the crank. Saved pulls to compare.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/braking.webp" alt="Braking page" width="100%"><br><b>Braking</b><br><sub>60-0 and 100-0 mph distance and time, how hard you braked, and a brake fade check.</sub></td>
+<td valign="top"><img src="docs/media/performance/logger.webp" alt="Logger recording a pull" width="100%"><br><b>Logger</b><br><sub>Records boost, timing, knock, AFR, fuel pressures and more as a CSV for <a href="https://datazap.me">Datazap</a>. Send it to your phone with a QR code, or copy it to a USB stick.</sub></td>
 <td valign="top"><img src="docs/media/performance/gforce.webp" alt="G-Force page" width="100%"><br><b>G-Force</b><br><sub>Live grip in every direction, peaks for this drive and all-time records.</sub></td>
 </tr>
 <tr>
@@ -52,7 +53,7 @@ To update later, refresh the source and update Performance in the Store. Updatin
 <td valign="top"><img src="docs/media/performance/ethanol.webp" alt="Ethanol page" width="100%"><br><b>Ethanol</b><br><sub>Ethanol content, tank and history, plus a pre-pull check, a pull check and how much ethanol your stations' E85 really has.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/live-gauges.webp" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap <i>Live</i> on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-gauges.webp" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap the live bar on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
 <td valign="top"><img src="docs/media/performance/live-cylinders.webp" alt="Live cylinders page" width="100%"><br><b>Live: Cylinders</b><br><sub>Misfires of each cylinder this drive, timing of each cylinder and knock.</sub></td>
 </tr>
 <tr>
@@ -69,10 +70,29 @@ To update later, refresh the source and update Performance in the Store. Updatin
 - **Your tune** (Ethanol → Sensor): MHD, bootmod3 or other. Whether a car reports its ethanol content depends on the
   car and the tune. If yours doesn't, you can set it by hand.
 
+## Log a pull for your tuner
+
+<p align="center"><img src="docs/media/performance/logger-qr.webp" alt="A saved log as a QR code on the car's screen" width="100%"></p>
+
+1. Open **Logger** and press **Start** before your pull. *What to log* picks the values; the usual tuner set is on.
+2. Press **Stop** after it. A QR code comes up.
+3. Scan it with your phone's camera and open the link. Save the file there, then upload it at [datazap.me](https://datazap.me).
+
+- One code holds a short log. From a longer one it holds the full throttle pulls, and the screen says so. The whole log
+  stays under *Saved logs*, to copy to a USB stick (folder `Performance logs`).
+- **Your log stays with you.** It is in the code itself. The page it opens ([`docs/log`](docs/log)) puts the file back
+  together on your phone and doesn't send it anywhere.
+- With everything on it writes about 5 to 7 lines a second. Fewer values are read more often. It logs each cylinder's timing and
+  the average knock retard, but not each cylinder's timing correction.
+- Logging goes on while you use the other pages. It stops by itself when the car is off, or after an hour.
+
+<sub>The page is hosted with GitHub Pages from this repository's <code>docs</code> folder. In a fork, turn it on under
+Settings → Pages (branch <code>main</code>, folder <code>/docs</code>) and change <code>PAGE</code> in <code>apps/venzr_performance/logqr.js</code>.</sub>
+
 ## Bring over your old history
 
 If you used the separate apps before, the Store item **Performance: bring over old history** copies their runs, pulls,
-stops, records, recordings, ethanol history and some settings into Performance.
+records, recordings, ethanol history and some settings into Performance.
 
 1. Install Performance and **open it once**.
 2. Install **Performance: bring over old history**.
@@ -87,7 +107,8 @@ files and never changes them. The code is in [`kit/history-import`](kit/history-
 ## Good to know
 
 - **Reading only.** Performance never writes to a control unit. The Live and Ethanol pages stop asking the engine computer when
-  you leave them. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
+  you leave them. The home screen reads the intake air, ethanol content and fuel level while it shows, and the Logger reads while it records.
+  All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
 - **Engine support.** Knock and per-cylinder timing are read only from the DME8FF engine computers (G-series B48, B58, S58 and
   some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
   doesn't answer is left out and listed at the bottom of the page.
@@ -323,7 +344,7 @@ the unit and kept across reboots.
 
 | App | What it does |
 |---|---|
-| **Performance** (this fork) | Drag Timer, Virtual Dyno, Brake Test, G-Force and Flex Fuel in one app, with live engine pages. See [the top of this page](#performance). |
+| **Performance** (this fork) | Drag Timer, Virtual Dyno, G-Force and Flex Fuel in one app, with live engine pages and a data logger. See [the top of this page](#performance). |
 | **Redline** | <b>On the centre screen</b><ul><li>Live Cockpit tach: rev bar, rpm, gear, speed and 12 shift lights.</li><li>Shift point: the lights, gear and a SHIFT prompt turn red (optional strobe and screen flash).</li><li>Grades every hand upshift aimed at the shift point (EARLY / SPOT ON / LATE / LIMITER), with a shift log and accuracy stats.</li><li>Cold-engine guard: a lower shift point until the oil is warm; optionally a yellow shift band on the rev bar when warm.</li><li>Oil, coolant and intake air temperatures.</li><li>Diesel and petrol defaults, read from the car; any of them can be set by hand.</li></ul><b>On the windscreen HUD</b>, by <a href="https://github.com/biscotit">@biscotit</a> (experimental, needs <a href="https://github.com/robertnisipeanu/idrive-apps">cluster-render</a>)<ul><li>Shift lights timed to your reaction, the gear with D / S / M, downshift arrows (every gear you can drop, or the best one), shift grades and up to four readouts.</li><li>KNOCK when the engine pulls timing, and your launch time (0-100 km/h or 0-60 mph) against your best.</li><li>Nine layouts, including three after BMW M's own HUDs (F80 M3/M4, G80 M3/M4, E60 M5).</li><li>Colour schemes, shift-light styles and gear font, set up on the <i>HUD looks</i> page with a live preview.</li><li>One HUD for every mode, or a Sport HUD and a Comfort / Eco Pro HUD of its own (or none in Comfort).</li><li>While the phone rings, the tach gives way to BMW's call card and comes back 2 s after.</li></ul><b>It learns your car</b> (shown, frozen or reset on the <i>Learned</i> page)<ul><li>The real rev limit, from the limiter.</li><li>A shift point per gear, from the torque curve and gear ratios.</li><li>Your reaction time, so the lights flash early enough.</li><li>Shifts the gearbox makes in D / S aren't graded or learned from.</li></ul>Details in <a href="apps/redline/README.md">apps/redline/README.md</a>. |
 | **Virtual Dyno** | Do a full-throttle pull in one gear and get a power and torque curve, calculated from acceleration, car weight, air drag and rolling resistance. *Calculation*: as before 1.7 (the default: the acceleration sensor alone), or the 1.7 model, being tried on cars: the car's spinning parts (wheels and engine side, by the gear's ratio, so pulls in 2nd and 3rd agree), the road's slope (from the cruise just before the pull), and the acceleration sensor's shape anchored to the wheel speed over the whole pull (taking off the body's squat and the sensor's lag; the speed arrives only 10 times a second, too coarse for its own slope). Optionally corrected to standard air (SAE J1349 or DIN 70020, the pressure read from the engine computer while the Dyno screen shows); the engine computer's own torque gives the drivetrain loss it implies, to check yours against. `apps/dyno/physics.js` has the model; `kit/tools/test_dyno.js` checks it against a made-up car whose power is known, its signals timed as the car sends them. Settings for weight, body shape, drivetrain loss, hp/PS/kW and Nm/lb-ft/kgm. The rpm axis on Auto ends at 6000 for a diesel and 8000 for a petrol (*Engine* setting, as in Redline). Runs are saved; pin one as a baseline to see ± on every new pull (since 1.7 the first and last moments of a pull are left out in every mode, so a curve starts a little higher and ends a little lower than one saved before). Optional overlay of the engine computer's own torque reading. |
 | **Brake Test** | 100-0 and 200-0 km/h (or 60-0 and 100-0 mph): distance, time, peak deceleration and a deceleration trace. The start crossing is interpolated between samples, so results don't depend on the sample rate. Optionally, stops corrected to a flat road (the slope is read standing after the stop). A brake-fade chart compares your last stops and warns when distances grow. Bests plus full history. |

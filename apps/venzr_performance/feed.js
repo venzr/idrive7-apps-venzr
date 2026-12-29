@@ -1,0 +1,98 @@
+'use strict';
+/**
+ * feed.js - one read-only line to the engine unit for the pages that show or record its values (live.js, log.js), so that
+ * two of them at once share the readings instead of asking twice.
+ *
+ *   const feed = Feed.of(ctx)            the same one for every part of the app
+ *   feed.need(id, fn)                    fn() before each round: { keys, mis, pace, then, idle }; null: no longer needed
+ *       keys   values to read (livevalues.js);  mis: the misfires too;  pace: ms between two rounds
+ *       then   called after each round;  idle: called instead while nothing can be read (car off, sample data)
+ *   feed.raw(key)    the value now (°C, kPa, bar ...), or null;   feed.carNow()   the car's own signals
+ *   feed.demo()      sample values are shown;   feed.says()   why nothing is read, or null
+ * Without a need nothing is asked.
+ */
+const Car = require('./kit/car');
+const G = require('./look');
+const { ReadOnlyDiag } = require('./kit/readonly-diag');
+const TwinDme = require('./kit/twin_dme');
+const { LiveReader } = require('./livereader');
+
+const isNum = G.isNum, feeds = new WeakMap();
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function create(ctx) {
+    const { settings, signals, log } = ctx, t0 = Date.now();
+    const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear']);
+    const link = new ReadOnlyDiag(signals, log);
+    link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
+    const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
+    const needs = new Map();
+    let running = false, wasOff = false;
+
+    const demo = () => { const m = settings.get('demo'); return m === 'on' || (m !== 'off' && Date.now() - t0 > 6000 && !link.available); };
+    /** The car's own signals; none (never the sample drive) until they come, unless the whole page is a sample. */
+    const carNow = () => { const d = car.data(); return (d.demo && !demo()) || (link.parked && !demo()) ? {} : d; };
+
+    const wave = (s, a, b, p) => a + (b - a) * (0.5 + 0.5 * Math.sin((Date.now() - t0) / 1000 / s + (p || 0)));
+    /** Sample values: a car driven briskly. */
+    function sample(k) {
+        const g = 0.5 + 0.5 * Math.sin((Date.now() - t0) / 2600), n = /^ign(\d)$/.exec(k);
+        if (n) return Math.round((9 + 15 * (1 - g) + (n[1] === '3' ? -1.5 : 0) + 0.4 * Math.sin(Date.now() / 700 + +n[1])) * 10) / 10;
+        return SAMPLE(k, g, wave);
+    }
+    function raw(k) {
+        const d = carNow();
+        if ((k === 'oil' || k === 'coolant') && isNum(d[k])) return d[k];
+        return demo() ? sample(k) : reader.get(k);
+    }
+    const says = () => (demo() ? 'Sample data' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : link.silent(0x12) || reader.quiet() ? 'The engine computer is not answering. Is the ignition on?' : null);
+
+    async function run() {
+        if (running) return;
+        running = true;
+        try {
+            while (needs.size) {
+                const now = Array.from(needs).map(([id, fn]) => ({ id, fn, q: fn() }));
+                const tell = (what) => now.forEach((n) => { if (n.q[what] && needs.get(n.id) === n.fn) n.q[what](); });
+                if (demo() || !link.available || link.parked) {
+                    wasOff = wasOff || link.parked;
+                    reader.want([], false);
+                    tell('idle');
+                    await wait(demo() ? 120 : 500);
+                    continue;
+                }
+                if (wasOff) { wasOff = false; reader.wake(); }
+                const keys = now.reduce((a, n) => a.concat(n.q.keys), []);
+                reader.want(keys.filter((k, i) => keys.indexOf(k) === i), now.some((n) => n.q.mis));
+                const sent = link.stats.sent;
+                await reader.round();
+                tell('then');
+                // (nothing was due: no need to look again at once)
+                await wait(Math.max(link.stats.sent === sent ? 100 : 0, Math.min.apply(null, now.map((n) => n.q.pace))));
+            }
+        } catch (e) { log.warn('live: ' + (e && e.stack || e)); } finally { running = false; reader.want([], false); }
+        // (needed again while the last round ended, or a round that failed: on in a moment)
+        if (needs.size) setTimeout(run, 1000);
+    }
+    function need(id, fn) {
+        if (!fn) { needs.delete(id); if (!needs.size) reader.want([], false); return; }
+        needs.set(id, fn);
+        run();
+    }
+    return { link, reader, need, raw, carNow, demo, says };
+}
+
+function SAMPLE(k, g, wave) {
+    return { iat: wave(19, 31, 44), chargeAir: wave(17, 36, 52), coolant: 92, oil: 98, outside: 17.5, gearbox: 84, radiator: 61, exhaust: wave(9, 480, 760), ecu: 52, ambient: 100.6, charge: 70 + 155 * g, chargeTarget: 74 + 156 * g,
+        rail: 90 + 210 * g, railTarget: 95 + 210 * g, low: 5.2 + 0.2 * g, timing: 10 + 15 * (1 - g), retard: g > 0.93 ? -1.5 : 0, knock: 0, lambda: 1 - 0.19 * g, lambdaTarget: 1 - 0.2 * g, trimShort: wave(3, -3, 4), trimLong: 1.6,
+        load: 25 + 135 * g, throttle: 12 + 86 * g, volt: 14.2,
+        rpm: 1500 + 5200 * g, pedal: 10 + 90 * g, torque: 80 + 520 * g, airflow: 60 + 1100 * g, wgPos: 95 - 60 * g, wgDuty: 20 + 55 * g }[k];
+}
+
+/** The app's one feed: made by the first part that asks. */
+function of(ctx) {
+    if (!feeds.has(ctx.signals)) feeds.set(ctx.signals, create(ctx));
+    return feeds.get(ctx.signals);
+}
+
+module.exports = { of };

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your log from the car</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<style>
+/* A log scanned from the Performance app's QR code. Everything happens on this phone: the log is in the address after the #, which is never sent. */
+:root{color-scheme:dark;--ink:#f3f5f8;--dim:#a3abb8;--line:#2a303b;--red:#e7222e;--blue:#7fb8ff;--go:#2fd27a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0b0d12 linear-gradient(180deg,#3a090d,#0b0d12 340px) no-repeat;color:var(--ink);font:17px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:22px 18px 40px}
+.m{display:flex;gap:4px;margin-bottom:14px}.m i{width:11px;height:20px;transform:skewX(-18deg)}
+h1{font-size:32px;line-height:1.1;margin:0 0 6px;font-style:italic}p{margin:0 0 14px}.dim{color:var(--dim)}
+.btn{display:block;width:100%;min-height:58px;border:0;border-radius:12px;background:var(--red);color:#fff;font:600 19px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;text-align:center;text-decoration:none;padding:17px 14px;cursor:pointer;margin-bottom:10px}
+.btn.two{background:#1c222c;border:1px solid var(--line)}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+svg{display:block;width:100%;height:190px;background:#0006;border:1px solid var(--line);border-radius:12px}.key{display:flex;gap:18px;font-size:15px;margin:8px 0 18px}.key b{display:inline-block;width:18px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle}
+ol{padding-left:22px;margin:22px 0}li{margin-bottom:8px}#note{color:var(--blue);min-height:1.5em}
+details{border-top:1px solid var(--line);padding-top:12px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--dim)}ul{margin:0;padding-left:20px;color:var(--dim);font-size:15px;columns:2}
+</style>
+</head>
+<body>
+<main>
+  <div class="m" aria-hidden="true"><i style="background:#7fb8ff"></i><i style="background:#2b5fb0"></i><i style="background:#e7222e"></i></div>
+  <h1 id="title">Your log</h1>
+  <p id="sub" class="dim">Reading the code</p>
+  <section id="ready" hidden>
+    <svg id="chart" role="img" aria-label="RPM and boost over the log"></svg>
+    <div class="key"><span><b style="background:#7fb8ff"></b>RPM</span><span id="boostkey"><b style="background:#e7222e"></b>Boost</span></div>
+    <button id="save" class="btn" type="button">Save the file</button>
+    <a class="btn two" href="https://datazap.me" rel="noopener">Open Datazap</a>
+    <p id="note" aria-live="polite"></p>
+    <ol><li>Press <b>Save the file</b>. On an iPhone, choose <b>Save to Files</b>.</li><li>Open Datazap and sign in.</li><li>Upload the file there, then send the link to your tuner.</li></ol>
+    <details><summary>What's in this log</summary><ul id="cols"></ul></details>
+  </section>
+  <p class="dim" style="font-size:15px;margin-top:22px">Your log stays on this phone. This page doesn't send it anywhere.</p>
+</main>
+<script src="decode.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id), say = (h, s) => { $('title').textContent = h; $('sub').textContent = s; };
+  let file = null;
+
+  function show() {
+    const digits = location.hash.slice(1);
+    $('ready').hidden = true; file = null;
+    if (!digits) { say('No log here yet', 'In the car, open Performance, then Logger. Record a log, press Stop, and scan the code it shows.'); return; }
+    try {
+      const log = LogCode.log(digits);
+      if (log) ready(log); else say('That code didn\'t come through', 'Go a little closer, hold the phone still and scan it again.');
+    } catch (e) { say('This log can\'t be read', (e && e.message || 'Scan it again') + '.'); }
+  }
+
+  function ready(log) {
+    file = log;
+    const secs = log.rows.length ? log.rows[log.rows.length - 1][0] - log.rows[0][0] : 0, us = !log.titles.some((t) => /\(km\/h\)|\(bar\)|\(\*C\)/.test(t));
+    say('Your log is ready', log.when.toLocaleString(us ? 'en-US' : undefined, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ',  ' + (secs < 100 ? secs.toFixed(1) + ' seconds' : Math.round(secs / 60) + ' minutes') + ',  ' + log.rows.length + ' lines');
+    $('cols').replaceChildren(...log.titles.map((t) => Object.assign(document.createElement('li'), { textContent: t.replace('(*', '(\u00b0').replace(' (-)', '') })));
+    $('ready').hidden = false; draw();
+  }
+  function draw() {
+    if (!file) return;
+    const svg = $('chart'), W = svg.clientWidth, H = svg.clientHeight, rows = file.rows, t0 = +rows[0][0], t1 = +rows[rows.length - 1][0] || 1, b = file.titles.findIndex((t) => /^Boost \(/.test(t)) + 1, r = file.titles.indexOf('RPM (rpm)') + 1;
+    const line = (c, colour) => { const v = rows.map((q) => (q[c] === '' ? null : +q[c])), n = v.filter((x) => x !== null), lo = Math.min(...n), hi = Math.max(...n); let d = '', pen = false; v.forEach((y, i) => { if (y === null) { pen = false; return; } d += (pen ? 'L' : 'M') + (10 + (rows[i][0] - t0) / (t1 - t0 || 1) * (W - 20)).toFixed(1) + ' ' + (H - 12 - (y - lo) / (hi - lo || 1) * (H - 24)).toFixed(1); pen = true; }); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); Object.entries({ d, fill: 'none', stroke: colour, 'stroke-width': 2.5, 'stroke-linejoin': 'round' }).forEach(([k, x]) => p.setAttribute(k, x)); return p; };
+    $('boostkey').hidden = !b; svg.replaceChildren(...[r && line(r, '#7fb8ff'), b && line(b, '#e7222e')].filter(Boolean));
+  }
+
+  $('save').onclick = async () => {
+    const f = new File([file.csv], file.name, { type: 'text/csv' });
+    if (/iPhone|iPad|iPod|Android/.test(navigator.userAgent) || navigator.maxTouchPoints > 2) {
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        try { await navigator.share({ files: [f] }); $('note').textContent = 'Now open Datazap and upload ' + file.name; return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+    }
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: file.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $('note').textContent = 'Saved as ' + file.name + '. Now upload it to Datazap.';
+  };
+  addEventListener('hashchange', show); addEventListener('resize', draw);
+  show();
+}
+</script>
+</body>
+</html>

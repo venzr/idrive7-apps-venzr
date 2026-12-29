@@ -8,15 +8,12 @@
  *   Fuel        both fuel pressures, mixture and its target, fuel trims, load, battery
  *
  * A tile whose value this car doesn't give is left out and the next one takes its place. Lowest and highest are kept
- * until Reset or the app ends. What is read and how: livevalues.js, livereader.js. Nothing is written to the car, and
- * nothing is asked while another page or app is on screen.
+ * until Reset or the app ends. What is read and how: feed.js, livevalues.js, livereader.js. Nothing is written to the car, and
+ * nothing is asked while another page or app is on screen; the menu's Live panel asks for the intake air alone (glance).
  */
 const G = require('./look');
-const Car = require('./kit/car');
 const { withAlpha } = require('./kit/canvas');
-const { ReadOnlyDiag } = require('./kit/readonly-diag');
-const TwinDme = require('./kit/twin_dme');
-const { LiveReader } = require('./livereader');
+const Feed = require('./feed');
 
 const isNum = G.isNum, GO = G.GO, MPH = 1.609344, PSI = 14.5038, SPARK = 60;
 const F = (c) => c * 1.8 + 32;
@@ -64,61 +61,23 @@ const MIS_WARN = 100, MIS_CRIT = 500, CYL_WARN = 50;
 module.exports = {
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        const car = new Car(ctx, ['rpm', 'speed', 'temps']);
         const us = () => settings.get('speedUnit') === 'mph';
-        const link = new ReadOnlyDiag(ctx.signals, log);
-        link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
-        const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
+        const { link, reader, need, raw, carNow, demo, says } = Feed.of(ctx);
+        let page = 0, shown = false, glance = false;
 
-        let page = 0, shown = false, running = false;
-        const t0 = Date.now();
-        const demo = () => { const m = settings.get('demo'); return m === 'on' || (m !== 'off' && Date.now() - t0 > 6000 && !link.available); };
-
-        /** The car's own signals; none (never the sample drive) until they come, unless the whole page is a sample. */
-        const carNow = () => { const d = car.data(); return d.demo && !demo() ? {} : d; };
-
-        /* ---------- reading: only while a page of this is on screen ---------- */
+        /* ---------- reading: only while a page of this is on screen, or the menu ---------- */
         const wanted = () => {
             const keys = page === CYL ? ['timing', 'retard', 'knock'].concat(IGN) : PAGES[page].tiles.reduce((a, id) => a.concat(TILES[id].from, TILES[id].also || []), []);
             // (oil and coolant come from the car by themselves, the engine unit is asked only without them)
             const d = carNow();
             return keys.filter((k, i) => keys.indexOf(k) === i && !(k === 'oil' && isNum(d.oil)) && !(k === 'coolant' && isNum(d.coolant)));
         };
-        async function read() {
-            if (running) return;
-            running = true;
-            try {
-                while (shown) {
-                    if (demo() || !link.available || link.parked) { reader.want([], false); await new Promise((r) => setTimeout(r, 500)); continue; }
-                    reader.want(wanted(), page === CYL);
-                    await reader.round();
-                    take();
-                    await new Promise((r) => setTimeout(r, 60));
-                }
-            } catch (e) { log.warn('live: ' + (e && e.stack || e)); } finally { running = false; reader.want([], false); }
-            // (shown again while the last round ended, or a round that failed: on in a moment)
-            if (shown) setTimeout(read, 1000);
-        }
-        const show = (on) => { if (on === shown) return; shown = on; if (on) read(); else reader.want([], false); };
-        ui.onVisible((name, on) => { if (name === 'MAIN') show(!!on && ui.isVisible('MAIN')); });
+        const pages = () => ({ keys: wanted(), mis: page === CYL, pace: 60, then: take }), panel = () => ({ keys: ['iat'], pace: 250 });
+        const sync = () => need('live', shown ? pages : glance ? panel : null);
+        ui.onVisible((name, on) => { if (name !== 'MAIN') return; const was = shown; shown = !!on && ui.isVisible('MAIN'); if (shown !== was) sync(); });
+        ctx.onGlance((on) => { if (on === glance) return; glance = on; sync(); });
+        ctx.share(() => ({ iat: demo() || !link.parked ? raw('iat') : null }));
 
-        /* ---------- values, lowest and highest ---------- */
-        const wave = (s, a, b, p) => a + (b - a) * (0.5 + 0.5 * Math.sin((Date.now() - t0) / 1000 / s + (p || 0)));
-        /** Sample values: a car driven briskly. */
-        function sample(k) {
-            const g = 0.5 + 0.5 * Math.sin((Date.now() - t0) / 2600), n = /^ign(\d)$/.exec(k);
-            if (n) return Math.round((9 + 15 * (1 - g) + (n[1] === '3' ? -1.5 : 0) + 0.4 * Math.sin(Date.now() / 700 + +n[1])) * 10) / 10;
-            return { iat: wave(19, 31, 44), chargeAir: wave(17, 36, 52), coolant: 92, oil: 98, outside: 17.5, gearbox: 84, radiator: 61, exhaust: wave(9, 480, 760), ecu: 52, ambient: 100.6, charge: 70 + 155 * g, chargeTarget: 74 + 156 * g,
-                rail: 90 + 210 * g, railTarget: 95 + 210 * g, low: 5.2 + 0.2 * g, timing: 10 + 15 * (1 - g), retard: g > 0.93 ? -1.5 : 0, knock: 0, lambda: 1 - 0.19 * g, lambdaTarget: 1 - 0.2 * g, trimShort: wave(3, -3, 4), trimLong: 1.6,
-                load: 25 + 135 * g, throttle: 12 + 86 * g, volt: 14.2 }[k];
-        }
-        const raw = (k) => {
-            const d = carNow();
-            if (k === 'oil' && isNum(d.oil)) return d.oil;
-            if (k === 'coolant' && isNum(d.coolant)) return d.coolant;
-            if (demo()) return sample(k);
-            return reader.get(k);
-        };
         /** { v, target, note } of a tile, v null without a value */
         function valueOf(id) {
             const q = TILES[id], v = {};
@@ -126,7 +85,8 @@ module.exports = {
             if (!q.from.every((k) => isNum(v[k]))) return { v: null };
             return { v: q.of ? q.of(v) : v[q.from[0]], target: q.target ? q.target(v) : null, note: q.note ? q.note(v) : null };
         }
-        const gone = (id) => !demo() && TILES[id].from.some((k) => raw(k) === null && reader.state(k) === 'none');
+        // (while nothing answers at all, that says nothing about the car)
+        const gone = (id) => !demo() && !says() && TILES[id].from.some((k) => raw(k) === null && reader.state(k) === 'none');
         let ends = {}, trace = [], traceAt = 0;
         const reset = () => { ends = {}; trace = []; return render(); };
         function take() {
@@ -158,7 +118,7 @@ module.exports = {
             G.put(cv, q.name, x + 20, y + 36, 24, w - 40 - (q.note ? 0 : rw), t.dim);
             if (!has) {
                 cv.text('--', x + 20, y + h - 58, 52, withAlpha(t.dim, 0.6), { font: 'num' });
-                cv.text(gone(id) ? 'not from this car' : 'reading ...', x + w - 20, y + h - 58, 20, t.dim, { align: 'right' });
+                cv.text(says() ? '' : gone(id) ? 'not from this car' : 'reading ...', x + w - 20, y + h - 58, 20, t.dim, { align: 'right' });
                 return;
             }
             const base = y + h - (h > 165 ? 58 : 52), end = G.big(cv, t, x + 20, base, text(q, G.hold('live-' + id, r.v, 150)), q.u(us()), h > 165 ? 78 : 58, c);
@@ -193,7 +153,6 @@ module.exports = {
             cv.text(u, x + w - 20, y + h - 17, 22, t.dim, { align: 'right' });
         }
 
-        const says = () => (demo() ? 'Sample data' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : link.silent(0x12) ? 'The engine computer is not answering. Is the ignition on?' : null);
         function foot(cv, t, y, note, plain) {
             G.card(cv, 24, y, 1552, 52);
             const s = says();
@@ -213,13 +172,13 @@ module.exports = {
         }
 
         function misfires(cv, t, x, y, w, h) {
-            const m = demo() ? { counts: [0, 2, 1, 0, 3, 0] } : reader.misfires, has = !!m, none = !demo() && !has && reader.misState === 'none';
+            const m = demo() ? { counts: [0, 2, 1, 0, 3, 0] } : reader.misfires, has = !!m, none = !demo() && !has && !says() && reader.misState === 'none';
             const total = has ? m.counts.reduce((a, c) => a + (c || 0), 0) : 0, c = total >= MIS_CRIT ? t.crit : total >= MIS_WARN || (has && m.counts.some((v) => v >= CYL_WARN)) ? t.warn : GO;
             G.card(cv, x, y, w, h, undefined, has ? c : undefined);
             G.heading(cv, t, 'Misfires', x + 24, y + 42);
             cv.text('this drive', x + w - 24, y + 41, 22, t.dim, { align: 'right' });
             if (!has) {
-                cv.text(none ? 'This engine computer doesn\'t give them' : 'Asking the engine computer ...', x + w / 2, y + h / 2 + 10, 28, t.dim, { align: 'center' });
+                cv.text(none ? 'This engine computer doesn\'t give them' : says() ? 'No answer' : 'Asking the engine computer ...', x + w / 2, y + h / 2 + 10, 28, t.dim, { align: 'center' });
                 return;
             }
             const end = G.big(cv, t, x + 24, y + 122, String(total), 'total', 76, c);
@@ -255,7 +214,7 @@ module.exports = {
             } else {
                 const T = Date.now();
                 G.chart(cv, t, x + 10, 48 + 60, w - 20, hh - 70, { xMin: -SPARK, xMax: 0, xStep: 20, xUnit: 's', yMin: -10, yMax: 45, yStep: 10, series: [{ pts: trace.map((p) => [(p[0] - T) / 1000, p[1]]), color: G.tone(t, 'gforce'), fill: 0.18 }],
-                    empty: reader.state('timing') === 'none' ? 'Not from this car' : 'Reading ...' });
+                    empty: says() ? 'No values right now' : reader.state('timing') === 'none' ? 'Not from this car' : 'Reading ...' });
             }
             if (!kn) { foot(cv, t, fy, demo() ? '' : 'Knock retard and each cylinder\'s timing: only from the newer engine computers', each); return; }
             const y = 48 + hh + 12, k = raw('retard'), knock = raw('knock') === 1, half = (w - 12) / 2;

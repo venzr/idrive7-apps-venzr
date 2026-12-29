@@ -1,8 +1,8 @@
 {
   "id": "venzr_performance",
   "title": "Performance",
-  "description": "Drag Timer, Virtual Dyno, Brake Test, G-Force, Flex Fuel and live engine gauges in one app",
-  "version": "1.2.0",
+  "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
+  "version": "1.5.0",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -586,51 +586,6 @@
       "default": true,
       "when": {
         "_mode": "dyno"
-      }
-    },
-    {
-      "key": "trigger",
-      "label": "Counts as hard braking above",
-      "type": "number",
-      "unit": "g",
-      "default": 0.4,
-      "steps": [
-        0.2,
-        0.3,
-        0.4,
-        0.5,
-        0.6
-      ],
-      "when": {
-        "_mode": "brake"
-      }
-    },
-    {
-      "key": "distUnit",
-      "label": "Distance unit",
-      "type": "choice",
-      "default": "ft",
-      "options": [
-        [
-          "ft",
-          "Feet"
-        ],
-        [
-          "m",
-          "Meters"
-        ]
-      ],
-      "when": {
-        "_mode": "brake"
-      }
-    },
-    {
-      "key": "brake_flat",
-      "label": "Stops corrected to a flat road",
-      "type": "bool",
-      "default": false,
-      "when": {
-        "_mode": "brake"
       }
     },
     {

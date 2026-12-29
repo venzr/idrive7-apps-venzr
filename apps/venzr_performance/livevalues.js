@@ -8,7 +8,7 @@
  *      an older one may keep something else under the same number
  *   f: the standard OBD value as an identifier (22 F4xx: several fit in one request);  p: the same with OBD service 01
  *   t, at, k, o: type, first byte after the identifier, value = raw * k + o;  bad: a raw value that means "no value"
- * Values are kept in °C, bar, kPa, %, ° and V. min .. max: outside it the answer isn't believed. slow: every 2 s is enough.
+ * Values are kept in °C, bar, kPa, %, °, V, Nm and kg/h. min .. max: outside it the answer isn't believed. slow: every 2 s is enough.
  */
 const c40 = { t: 'u8', k: 1, o: -40 };
 const both = (pid, q) => [Object.assign({ f: 0xF400 + pid }, q), Object.assign({ p: pid }, q)];
@@ -40,6 +40,13 @@ const READ = {
     trimLong: { c: both(0x07, trim), min: -100, max: 99, slow: true },
     load: { c: [{ b: 0x5813, t: 'u8', k: 0.75 }].concat(both(0x43, { t: 'u16', k: 100 / 255 }), both(0x04, pct)), min: 0, max: 400 },
     throttle: { c: [{ b: 0x4600, t: 's16', k: 0.0078125 }].concat(both(0x11, pct)), min: -5, max: 105 },
+    // for the logs (log.js)
+    rpm: { c: [{ b: 0x4807, t: 's16', k: 0.5 }].concat(both(0x0C, { t: 'u16', k: 0.25 })), min: 0, max: 10000 },
+    pedal: { c: [{ b: 0x5814, t: 's16', k: 0.01220703 }].concat(both(0x49, pct)), min: -5, max: 105 },
+    torque: { c: [{ b: 0x5891, t: 's16', k: 0.5 }], min: -1000, max: 2000 },
+    airflow: { c: [{ b: 0x5511, t: 's16', k: 0.1 }].concat(both(0x10, { t: 'u16', k: 0.036 })), min: 0, max: 4000 },
+    wgPos: { c: [{ b: 0x5927, t: 'u8', k: 0.390625 }], min: 0, max: 100 },
+    wgDuty: { c: [{ b: 0x4AAB, t: 'u16', k: 0.001525878906 }], min: 0, max: 100 },
     volt: { c: [{ b: 0x5853, t: 'u16', k: 0.001 }].concat(both(0x42, { t: 'u16', k: 0.001 })), min: 6, max: 18, slow: true },
 };
 /** each cylinder's ignition timing (the engine unit's own bank) */

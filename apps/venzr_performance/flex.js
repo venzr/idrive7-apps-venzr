@@ -293,6 +293,8 @@ module.exports = {
         if (ctx.onPanic) ctx.onPanic((on) => { panic = !!on; if (panic) { if (guard.active) guard.end(Date.now()); link.cancel(); log.info('Stop all: not reading'); } });
         async function tick() {
             timer = null;
+            // (the car locked and left: the cluster is let go as well, so that it can sleep; back with the next look)
+            watchKombi((shown || glance) && !link.parked);
             if (!(shown || glance) || panic || busy) return;
             busy = true;
             // no answer 5 times in a row (ignition off) and the link skips the DME: asked again every 30 s
@@ -332,7 +334,7 @@ module.exports = {
             if (on === shown) return;
             shown = on;
             watchTyres(on);
-            watchKombi(on);
+            watchKombi(on || glance);
             if (!on && guard.active) guard.end(Date.now());     // (the screen went: the pull's reading stops, what it has counts)
             if (on && findPending) { findPending = false; findSoon(); }
             if (on) { if (!timer) timer = setTimeout(tick, 0); } else {
@@ -342,10 +344,11 @@ module.exports = {
             }
         }
         if (ui.onVisible) ui.onVisible((name, visible) => { if (name === 'MAIN') show(visible); });
-        // the Performance menu: E% for its live readings
+        // the Performance home page: E% and the tank for its cards
         ctx.onGlance((on) => {
             if (on === glance) return;
             glance = on;
+            watchKombi(on || shown);
             if (on) { if (!timer) timer = setTimeout(tick, 0); } else if (!shown) {
                 if (timer) { clearTimeout(timer); timer = null; }
                 link.cancel();
@@ -353,9 +356,9 @@ module.exports = {
             }
         });
         ctx.share(() => {
-            const r = reading();
+            const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: vol(tk.l), unit: unit().name } : null;
             // doubt: not read for a minute, or every source says 0 % (a tune that keeps the sensor's reading to itself)
-            return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()) } : null;
+            return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()), tank } : { value: null, tank };
         });
         settings.onChange((k) => {
             if (k === 'source') reader.reprobe();

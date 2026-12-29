@@ -1,13 +1,13 @@
 'use strict';
 /**
- * Performance - Drag Timer, Virtual Dyno, Brake Test, G-Force and Flex Fuel behind one tile.
+ * Performance - Drag Timer, Virtual Dyno, G-Force and Flex Fuel behind one tile, with Live and Logger of its own.
  *
- * draggy.js, dyno.js, brake.js, gforce.js and flex.js are those apps' main.js files, exporting
+ * draggy.js, dyno.js, gforce.js and flex.js are those apps' main.js files, exporting
  * { start(ctx), background? } instead of calling mgu.run. Each gets a ctx of its own (partFor)
  * that looks like the kit's: what it draws, its buttons, taps and tabs only reach the screen
  * while it is the one shown. All are started together, so each keeps measuring while
  * another is on screen (Flex Fuel reads the engine unit only on its own pages and, for E%, on the menu; Live, live.js,
- * a part of this app's own, only while its pages show).
+ * a part of this app's own, only while its pages show; Logger, log.js, while it records).
  */
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
@@ -20,19 +20,19 @@ const Old = require('./oldhistory');
 const PARTS = [
     { id: 'draggy', name: 'Drag Timer', action: 'Reset run', mod: require('./draggy') },
     { id: 'dyno', name: 'Virtual Dyno', action: 'Baseline', mod: require('./dyno') },
-    { id: 'brake', name: 'Brake Test', action: 'Cancel run', mod: require('./brake') },
+    { id: 'log', name: 'Logger', action: 'Start log', mod: require('./log') },
     { id: 'gforce', name: 'G-Force', action: 'Reset max', mod: require('./gforce') },
     { id: 'flex', name: 'Ethanol', action: 'Check sources again', mod: require('./flex') },
     { id: 'live', name: 'Live', action: 'Reset low, high', mod: require('./live') },
 ];
 // settings two apps both have with different meanings: each keeps its own (app.json)
-const OWN_KEYS = { draggy: { flat: 'draggy_flat', air: 'draggy_air' }, dyno: { air: 'dyno_air' }, brake: { flat: 'brake_flat' }, gforce: {}, flex: {}, live: {} };
+const OWN_KEYS = { draggy: { flat: 'draggy_flat', air: 'draggy_air' }, dyno: { air: 'dyno_air' }, log: {}, gforce: {}, flex: {}, live: {} };
 // bar buttons each part uses (Menu and Settings are the host's / the kit's)
 const BUTTONS = {
     menu: [],
     draggy: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
     dyno: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
-    brake: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
+    log: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
     gforce: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV', 'BTN_PLAY', 'BTN_RATE', 'BTN_START'],
     flex: ['BTN_ACTION', 'BTN_PAGE'],
     live: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
@@ -107,7 +107,7 @@ mgu.run({
         /** The menu is on screen (or not): parts that show a live value there read it only then. */
         function syncGlance() {
             const on = current === 'menu' && !!ui.isVisible('MAIN');
-            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance(on); });
+            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance(on || (p.id === 'flex' && current === 'log' && !!ui.isVisible('MAIN'))); });      // (E% goes into the logs)
         }
 
         let loop = null;
@@ -152,7 +152,7 @@ mgu.run({
                     // the header's tabs: Menu first, then the part's pages
                     if (cv && cv.chrome && cv.chrome.tabs) {
                         const t = cv.chrome.tabs;
-                        cv.chrome.tabs = { tabs: ['Menu'].concat(t.tabs), sel: t.sel >= 0 ? t.sel + 1 : t.sel, badges: t.badges };
+                        cv.chrome.tabs = { tabs: ['Home'].concat(t.tabs), sel: t.sel >= 0 ? t.sel + 1 : t.sel, badges: t.badges };
                     }
                     return ui.image(name, cv, cell);
                 },
@@ -168,6 +168,7 @@ mgu.run({
                 hideButton: (b) => { part.hidden.add(b); if (on()) applyBar(); },
                 onGlance: (fn) => { part.glance = fn; },
                 share: (fn) => { part.share = fn; },
+                peek: (other) => (parts[other] && parts[other].share ? parts[other].share() : null),
                 settingsRow: (row) => { part.rows.push(row); },
                 onHistory: (h) => { history.parts.push(h); },
             });
@@ -178,8 +179,9 @@ mgu.run({
         const menuPage = createMenu(ctx);
         function drawMenu() {
             const t = ctx.theme(), cv = Look.backdrop(ctx.canvas(1600, 520).clear(t.bg), t);
-            G.frame(cv, t, ['Menu'], 0, []);
+            G.frame(cv, t, ['Home'], 0, []);
             menuPage(cv, t, PARTS.map((p) => ({ id: p.id, error: parts[p.id].error })), show, parts.flex.share ? parts.flex.share() : null,
+                Object.assign({ log: parts.log.share ? parts.log.share() : null }, parts.live.share ? parts.live.share() : {}),
                 history.news && Date.now() - history.news.at < NEWS_MS ? Old.words(history.news) || 'nothing new in it' : null);
             return ui.image('MAIN_GFX', cv);
         }

@@ -15,7 +15,7 @@ const TwinDme = require('./kit/twin_dme');
 const { READ, TYPES, known, value } = require('./livevalues');
 
 const DME = 0x12, BATCH = 8;
-const SLOW_MS = 2000, AGAIN_MS = 30000, MIS_MS = 4000, MIS_AGAIN_MS = 60000, OLD_MS = 6000, WAKE_MS = 20000;
+const SLOW_MS = 2000, AGAIN_MS = 30000, MIS_MS = 4000, MIS_AGAIN_MS = 60000, OLD_MS = 6000, WAKE_MS = 20000, QUIET_MS = 4000;
 
 class LiveReader {
     constructor(link, opts) {
@@ -25,6 +25,8 @@ class LiveReader {
         this.rd = new DidReader(link, { ecu: DME });
         this.index = undefined;             // the engine unit's type is asked first (undefined: not yet)
         this.type = null; this.gen = 0;
+        this.heardAt = this.now();          // the last time the engine unit answered (or a page began to ask)
+        this.missedAt = 0; this.lost = false; // the last time it didn't, since then
     }
 
     want(keys, misfires) {
@@ -32,6 +34,8 @@ class LiveReader {
         if (now === this.wanted) return;
         this.wanted = now; this.keys = keys.slice(); this.wantMis = !!misfires;
         this.gen++; this.link.cancel();
+        if (this.idle && now) { this.heardAt = this.now(); this.missedAt = 0; }
+        this.idle = !now;
     }
 
     _ch(key) {
@@ -40,6 +44,18 @@ class LiveReader {
         const r = READ[key], own = known(this.type);
         return (this.ch[key] = { key, r, list: r.c.filter((q) => q.b === undefined || own), i: 0, misses: 0, state: 'asking', v: null, at: 0, next: 0 });
     }
+    /** What counted as "not from this car" while nothing answered is asked afresh. */
+    _afresh() {
+        this.lost = false;
+        Object.keys(this.ch).forEach((k) => { const c = this.ch[k]; if (c.state === 'none' && c.list.length) { c.state = 'asking'; c.i = 0; c.misses = 0; c.next = 0; } });
+        if (!this.mis.units) { this.misState = 'asking'; this.mis.next = 0; }
+    }
+    _heard() { this.heardAt = this.now(); this.missedAt = 0; if (this.lost) this._afresh(); }
+    _silence() { this.missedAt = this.now(); if (this.quiet()) this.lost = true; }
+    /** The car is in use again: asked at once, not at the next look. */
+    wake() { this.woken = this.now(); this.link.wake(); this._afresh(); }
+    /** Asked, and nothing answered for a while. */
+    quiet() { return this.missedAt > 0 && this.missedAt - this.heardAt > QUIET_MS; }
     get(key) { const c = this.ch[key]; return c && c.v !== null && this.now() - c.at < OLD_MS + (c.r.slow ? SLOW_MS : 0) ? c.v : null; }
     state(key) { const c = this.ch[key]; return c ? c.state : 'asking'; }
 
@@ -78,7 +94,8 @@ class LiveReader {
         const q = c.list[c.i], ecu = q.ecu || DME, obd = q.p !== undefined, did = q.b === undefined ? q.f : q.b;
         const u = obd ? await this.link.physical(ecu, 0x01, [q.p], 1000, (x) => (x[0] === 0x41 && x[1] === q.p) || (x[0] === 0x7F && x[1] === 0x01)) : await this.link.read(ecu, did, 1000);
         if (u === undefined) return;                                    // the page was left
-        if (!u) { this._missed(c, false); return; }
+        if (!u) { this._silence(); this._missed(c, false); return; }
+        this._heard();
         if (u[0] === 0x7F) { if (u[2] !== 0x21 && u[2] !== 0x78) this._missed(c, true); return; }
         const data = Array.prototype.slice.call(u, obd ? 2 : 3);
         if (!obd) this.lens[did] = data.length;
@@ -90,6 +107,7 @@ class LiveReader {
         const uniq = dids.filter((d, i) => dids.indexOf(d) === i);
         const u = await this.link.readMany(DME, uniq, 1000);
         if (u === undefined) return;
+        if (u) this._heard(); else this._silence();
         const got = u && u[0] === 0x62 ? split(u, this.lens) : null;
         if (!got) { if (u) uniq.forEach((d) => { this.alone[d] = true; }); else list.forEach((c) => this._missed(c, false)); return; }       // (not this way on this unit: one at a time)
         list.forEach((c, i) => { const r = got[dids[i]]; if (!r || !this._took(c, c.list[c.i], r.slice(3))) this._missed(c, true); });
@@ -140,6 +158,7 @@ class LiveReader {
             for (const id of ids) {
                 const res = await this.rd.monitor(ecu, id, m.mode);
                 if (left()) { m.next = 0; return; }
+                if (res && ecu === DME) this._heard();
                 const t = res && res.find((x) => x.tid === 0x0C);
                 if (!t && ecu === DME) return;                          // a missed round, not no misfires
                 counts.push(t && t.value < 65535 ? t.value : null);

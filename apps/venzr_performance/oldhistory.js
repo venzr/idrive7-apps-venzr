@@ -178,7 +178,6 @@ const SAME = (keys) => keys.reduce((o, k) => { o[k] = k; return o; }, {});
 const SETTINGS = {
     draggy: Object.assign(SAME(['distance', 'rollout', 'slopeLimit', 'highSpeed']), { flat: 'draggy_flat', air: 'draggy_air' }),
     dyno: Object.assign(SAME(['weight', 'body', 'loss', 'calc', 'engine', 'maxRpm', 'ecuTorque']), { air: 'dyno_air' }),
-    brake_test: { trigger: 'trigger', flat: 'brake_flat' },
     gforce: SAME(['scale', 'trail', 'flipLat', 'flipLong', 'bbRecord', 'bbBrake', 'bbBrakeG', 'bbPower', 'bbSport', 'bbKeep', 'bbPeakKw']),
     flex_fuel: SAME(['source', 'interval', 'target', 'tankMode', 'tankSize', 'tankSizeGal', 'fillMode', 'e85Share', 'pumpName', 'pumpShare', 'manualE', 'pullGuard', 'historyDays']),
 };
