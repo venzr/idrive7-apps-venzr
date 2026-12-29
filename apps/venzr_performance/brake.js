@@ -54,9 +54,13 @@ module.exports = {
         const car = new Car(ctx, ['speed', 'accel']);
 
         const FILE = path.join(ctx.dataDir, 'brake_runs.json');
-        let saved = { best: {}, bestFlat: {}, runs: [] };
-        try { saved = Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
-        if (!saved.bestFlat || typeof saved.bestFlat !== 'object') saved.bestFlat = {};
+        const saved = { best: {}, bestFlat: {}, runs: [] };
+        const readSaved = () => {
+            try { Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
+            if (!saved.bestFlat || typeof saved.bestFlat !== 'object') saved.bestFlat = {};
+        };
+        readSaved();
+        if (ctx.onHistory) ctx.onHistory({ load: readSaved });         // the old Brake Test's stops were added to the file
         const demoStore = { best: {}, bestFlat: {}, runs: [] };
         let store = saved;
         const save = () => { if (store === saved) try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch (e) { log.warn('save: ' + e); } };
@@ -71,7 +75,7 @@ module.exports = {
             if (!x || !flatOn()) return x;
             return r.flat && r.flat[k] ? r.flat[k] : Object.assign({ noSlope: true }, x);
         };
-        const isNewBest = (r, k) => !!(flatOn() ? r.newBestFlat && r.newBestFlat[k] : r.newBest[k]);
+        const isNewBest = (r, k) => !!(flatOn() ? r.newBestFlat && r.newBestFlat[k] : r.newBest && r.newBest[k]);
         // the slope read after a stop: { r, from, sum, n }
         let settle = null;
         function slopeRead(pct) {
@@ -250,14 +254,14 @@ module.exports = {
         const nice20 = (x) => { const s = ftU() ? 100 : 25; return Math.max(ftU() ? 200 : 50, Math.ceil((x + 1) / s) * s); };
 
         function drawHistory(cv, t) {
-            const B = G.bottom(cv), foot = B - 72, ts = tests().slice().reverse(), runs = store.runs.filter((r) => r.unit === settings.get('speedUnit'));
+            const B = G.bottom(cv), foot = B - 72, runs = store.runs;        // (those measured in the other unit too)
             if (!runs.length) { G.empty(cv, t, 24, 48, 1552, B - 48, 'No stops yet', ['Every full stop you test is saved here by itself.']); return; }
             stopsList.draw(cv, t, 24, 48, 1552, foot - 48 - 4, runs.length, 92, (i, y) => {
                 const r = runs[i];
                 G.card(cv, 24, y, 1552, 82);
                 cv.text(G.when(r.at, mph()), 48, y + 36, 25, t.text, { font: 'bold' });
                 cv.text('From ' + Math.round(V(r.vStart)) + ' ' + vU(), 48, y + 65, 21, t.dim);
-                ts.forEach((q, j) => {
+                TESTS[r.unit === 'mph' ? 'mph' : 'kmh'].slice().reverse().forEach((q, j) => {
                     const v = shown(r, q.key), x = 400 + j * 400;
                     if (!v) return;
                     // * : shown as measured (its slope isn't known)

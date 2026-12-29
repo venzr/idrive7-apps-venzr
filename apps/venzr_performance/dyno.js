@@ -46,8 +46,10 @@ module.exports = {
 
         /* ---------- storage ---------- */
         const FILE = path.join(ctx.dataDir, 'dyno_runs.json');
-        let saved = { runs: [], baseline: null };
-        try { saved = Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
+        const saved = { runs: [], baseline: null };
+        const readSaved = () => { try { Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ } };
+        readSaved();
+        if (ctx.onHistory) ctx.onHistory({ load: readSaved });         // the old Virtual Dyno's pulls were added to the file
         const demoStore = { runs: [], baseline: null };
         const store = () => (car.data().demo ? demoStore : saved);
         const save = () => { try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch (e) { log.warn('save: ' + e); } };
@@ -280,7 +282,7 @@ module.exports = {
                 const r = st.runs[i], open = () => { sel = i; lastRun = r; return flip(); };
                 G.card(cv, 24, y, 1552, 82, i === sel && !cv.own ? 0.16 : 0.07);
                 cv.text(G.when(r.at, mph()), 48, y + 36, 25, t.text, { font: 'bold' });
-                cv.text((r.gear ? 'Gear ' + r.gear + ',  ' : '') + Math.round(r.v0 / u) + '-' + Math.round(r.v1 / u) + (mph() ? ' mph' : ' km/h'), 48, y + 65, 21, t.dim);
+                cv.text([r.gear ? 'Gear ' + r.gear : null, G.isNum(r.v0) && G.isNum(r.v1) ? Math.round(r.v0 / u) + '-' + Math.round(r.v1 / u) + (mph() ? ' mph' : ' km/h') : null].filter(Boolean).join(',  '), 48, y + 65, 21, t.dim);
                 G.big(cv, t, 400, y + 56, String(Math.round(pw(r.peakP * share(r)))), pName() + ' at ' + r.peakPrpm, 44, G.tone(t, 'dyno'));
                 G.big(cv, t, 720, y + 56, G.fmt(tq(r.peakT * share(r)), tUnit()[2]), tName() + ' at ' + r.peakTrpm, 44, torqueColour(t));
                 cv.text(kg(r.weight) + ',  ' + r.loss + ' % loss' + (r.corr ? ',  ' + r.corr.toUpperCase() : ''), 1120, y + 52, 21, t.dim);

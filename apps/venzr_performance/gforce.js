@@ -113,14 +113,17 @@ module.exports = {
         const car = new Car(ctx, ['accel', 'speed', 'rpm']);
 
         const FILE = path.join(ctx.dataDir, 'gforce_records.json');
-        let rec = {};
-        try { rec = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch (e) { /* first start */ }
+        const rec = {};
+        const readSaved = () => { try { Object.assign(rec, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ } };
+        readSaved();
         const demoRec = {};
         let saveTimer = null;
         const saveNow = () => { clearTimeout(saveTimer); saveTimer = null; try { fs.writeFileSync(FILE, JSON.stringify(rec)); } catch (e) { log.warn('save: ' + e); } };
         const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 5000); };
         // shutdown exits 200 ms after MainApp asks (kit mgu.js): a record still waiting for its 5 s goes now
         process.on('exit', () => { if (saveTimer) saveNow(); });
+        // the old G-Force's records and recordings were added to the files (oldhistory.js)
+        if (ctx.onHistory) ctx.onHistory({ save: () => { if (saveTimer) saveNow(); }, load: () => { readSaved(); if (bb.rec) bb.rec.load(); } });
 
         /* ---------- session ---------- */
         let S;

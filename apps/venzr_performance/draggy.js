@@ -120,19 +120,25 @@ module.exports = {
 
         /* ---------- saved runs ---------- */
         const FILE = path.join(ctx.dataDir, 'draggy_runs.json');
-        let saved = { best: {}, bestStd: {}, bestFlat: {}, bestFlatStd: {}, runs: [] };
-        try { saved = Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
-        ['bestStd', 'bestFlat', 'bestFlatStd'].forEach((n) => { if (!saved[n] || typeof saved[n] !== 'object') saved[n] = {}; });
+        const saved = { best: {}, bestStd: {}, bestFlat: {}, bestFlatStd: {}, runs: [] };
+        const readSaved = () => {
+            try { Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
+            ['bestStd', 'bestFlat', 'bestFlatStd'].forEach((n) => { if (!saved[n] || typeof saved[n] !== 'object') saved[n] = {}; });
+        };
+        readSaved();
         // A split from speed (100-200, 60-130 mph, a custom one from above 0) times the same with or without rollout (its
         // clock starts at its own start speed), standing or rolling: one best time, '<key>'. 2.6.0 kept a standing one
         // with rollout on as '<key>@ro': moved to '<key>' (where it is the faster one).
         const fromSpeed = (k) => /^[1-9]\d*-\d+(mph)?$/.test(k);
-        [saved.best, saved.bestStd].forEach((bs) => Object.keys(bs).forEach((k) => {
+        const oneBest = () => [saved.best, saved.bestStd].forEach((bs) => Object.keys(bs).forEach((k) => {
             const base = k.replace(/@ro$/, '');
             if (base === k || !fromSpeed(base)) return;
             if (!bs[base] || bs[k].s < bs[base].s) bs[base] = bs[k];
             delete bs[k];
         }));
+        oneBest();
+        // the old Drag Timer's runs were added to the file (oldhistory.js)
+        if (ctx.onHistory) ctx.onHistory({ load: () => { readSaved(); oneBest(); } });
         const demoStore = { best: {}, bestStd: {}, bestFlat: {}, bestFlatStd: {}, runs: [] };          // demo runs are shown but never saved
         let store = saved;
         const save = () => { if (store !== saved) return; try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch (e) { log.warn('save runs: ' + e); } };
@@ -491,7 +497,7 @@ module.exports = {
         }
 
         function drawHistory(cv, t) {
-            const B = G.bottom(cv), runs = store.runs.filter((r) => (r.unit || 'kmh') === unit()), sae = saeOn();
+            const B = G.bottom(cv), runs = store.runs, sae = saeOn();       // (those measured in the other unit too)
             if (!runs.length) { G.empty(cv, t, 24, 48, 1552, B - 48, 'No runs yet', ['Launch from a stop, or accelerate through a rolling window.', 'Every run is saved here by itself.']); return; }
             const names = {}, order = [];
             standSplits().concat(Object.keys(D).map((k) => D[k]), rollWindows()).forEach((s) => { if (!names[s.key]) { names[s.key] = s.label; order.push(s.key); } });
@@ -508,7 +514,7 @@ module.exports = {
                     // * : shown as measured (its slope or air isn't known)
                     const star = fl === null || (sae && cf === null), x = 310 + j * step;
                     cv.text(secs(sae && cf !== null ? Weather.correctTime(base, cf, isDist(k)) : base) + (star ? ' *' : ' s'), x, y + 38, 27, star ? t.dim : t.text, { font: 'bold' });
-                    G.put(cv, names[k] || k.replace(/mph$/, ' mph'), x, y + 65, 20, step - 12, t.dim);
+                    G.put(cv, names[k] || (/mph$/.test(k) ? k.replace(/mph$/, ' mph') : k + ' km/h'), x, y + 65, 20, step - 12, t.dim);
                 });
                 const vd = r.valid, right = { align: 'right', font: 'bold' };
                 if (vd) { const [word, wc] = saying(vd, r.slopeAll, t); cv.text(word, 1552, y + 36, 24, wc, right); }

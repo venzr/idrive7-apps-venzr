@@ -144,7 +144,14 @@ module.exports = function createMenu(ctx) {
         });
     }
 
-    function status(cv, t, d, parts) {
+    function status(cv, t, d, parts, news) {
+        if (news) {
+            cv.circle(36, 489, 7, GO);
+            cv.text('Old history added', 56, 498, 25, t.text, { font: 'bold' });
+            const x = 56 + cv.textWidth('Old history added', 25, { font: 'bold' }) + 16;
+            G.put(cv, news, x, 498, 25, X1 - x, t.dim, { font: 'label' });
+            return;
+        }
         const oil = G.isNum(d.oil) ? d.oil : null, failed = parts.filter((p) => p.error).length;
         const any = G.isNum(d.rpm) || G.isNum(d.speed);
         let x = 36;
@@ -162,8 +169,9 @@ module.exports = function createMenu(ctx) {
         if (!cv.own) cv.text('"Next app" opens each one', X1, 498, 22, t.dim, { font: 'label', align: 'right' });
     }
 
-    /** Draw the page on cv. parts: [{ id, error }]; open(id, page): a tile or a best result was chosen; fuel: { value, doubt } or null. */
-    return function draw(cv, t, parts, open, fuel) {
+    /** Draw the page on cv. parts: [{ id, error }]; open(id, page): a tile or a best result was chosen; fuel: { value, doubt } or null;
+     *  news: what was just added from the old apps, or null. */
+    return function draw(cv, t, parts, open, fuel, news) {
         const d = car.data(), mph = settings.get('speedUnit') === 'mph', m = mColours(t);
         const failed = (id) => !!parts.find((p) => p.id === id).error;
         live(cv, t, m, d, mph, fuel);
@@ -190,6 +198,6 @@ module.exports = function createMenu(ctx) {
             cv.text(best.text || 'No runs yet', x + 34, TOP + 67, 34, best.text ? t.text : t.dim, { font: 'bold' });
             if (cv.own && !failed(part)) cv.target(x, TOP, cw, CHIP_H, () => open(part, page), 'best-' + id, 10);
         });
-        status(cv, t, d, parts);
+        status(cv, t, d, parts, news);
     };
 };

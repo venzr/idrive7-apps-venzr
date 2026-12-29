@@ -14,6 +14,7 @@ const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const Look = require('./look');
 const createMenu = require('./menu');
+const Old = require('./oldhistory');
 
 const PARTS = [
     { id: 'draggy', name: 'Drag Timer', action: 'Reset run', mod: require('./draggy') },
@@ -51,8 +52,30 @@ function settingsFor(base, id) {
     };
 }
 
+/* the old apps' history, put into data/import by kit/history-import: added at the start, or while the app runs */
+const history = { parts: [], news: null, timer: null };
+const LOOK_MS = Number(process.env.PERF_LOOK_MS) || 15000, NEWS_MS = 3 * 60000;
+function addHistory(o) {
+    if (!Old.waiting(o.dataDir)) return;
+    const each = (what) => history.parts.forEach((h) => { if (h[what]) try { h[what](); } catch (e) { o.log.error('old history, ' + what + ': ' + (e && e.stack || e)); } });
+    each('save');               // what a part still holds goes to its file first
+    const n = Old.take(o.dataDir, o);
+    if (!n) return;
+    each('load');
+    history.news = n;
+}
+
+/** Now and then on, once: whichever of background and start comes first. */
+function lookForHistory(o) {
+    if (history.timer) return;
+    addHistory(o);
+    history.timer = setInterval(() => addHistory(o), LOOK_MS);
+    if (history.timer.unref) history.timer.unref();
+}
+
 /** G-Force's recorder also runs without screens (app.json "autostart"). */
 function background(bg) {
+    lookForHistory(bg);
     return PARTS[3].mod.background(Object.assign({}, bg, { settings: settingsFor(bg.settings, 'gforce') }));
 }
 
@@ -60,6 +83,7 @@ mgu.run({
     background,
     async start(ctx) {
         const { ui, settings, log, display } = ctx;
+        lookForHistory(ctx);            // (before the parts read their files)
         font.watch(log);
         usdate.watch(() => settings.get('speedUnit') === 'mph');
         let current = 'menu';
@@ -142,6 +166,7 @@ mgu.run({
                 onGlance: (fn) => { part.glance = fn; },
                 share: (fn) => { part.share = fn; },
                 settingsRow: (row) => { part.rows.push(row); },
+                onHistory: (h) => { history.parts.push(h); },
             });
             return part;
         }
@@ -151,7 +176,8 @@ mgu.run({
         function drawMenu() {
             const t = ctx.theme(), cv = Look.backdrop(ctx.canvas(1600, 520).clear(t.bg), t);
             G.frame(cv, t, ['Menu'], 0, []);
-            menuPage(cv, t, PARTS.map((p) => ({ id: p.id, error: parts[p.id].error })), show, parts.flex.share ? parts.flex.share() : null);
+            menuPage(cv, t, PARTS.map((p) => ({ id: p.id, error: parts[p.id].error })), show, parts.flex.share ? parts.flex.share() : null,
+                history.news && Date.now() - history.news.at < NEWS_MS ? Old.words(history.news) || 'nothing new in it' : null);
             return ui.image('MAIN_GFX', cv);
         }
 
@@ -181,6 +207,12 @@ mgu.run({
                 value: () => { const r = row(); return r ? r.label : 'Open an app first'; },
                 open: () => { const r = row(); return r ? r.open() : null; },
             });
+        });
+
+        ctx.settingsRow({
+            label: 'History from the old apps',
+            value: () => { const n = Old.last(ctx.dataDir); return n ? 'Added ' + Look.day(n.at, settings.get('speedUnit') === 'mph') + (Old.words(n) ? ': ' + Old.words(n) : '') : 'Install "bring over old history" in the Store'; },
+            open: () => null,
         });
 
         loop = ctx.loop('MAIN', 8, () => {

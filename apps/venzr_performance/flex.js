@@ -153,6 +153,9 @@ module.exports = {
             log, onFill: (f) => { if (!demo()) { stations.fill(Object.assign({}, f, { pos: parked.moving() ? null : position.fix(10 * 60000) })); redraw(); } },
         }).load();
 
+        // the old Flex Fuel's history was added to the files (oldhistory.js)
+        if (ctx.onHistory) ctx.onHistory({ save: () => history.flush(), load: () => { history.load(); stations.load(); learner.load(); guard.load(); finder.load(); useRam(); } });
+
         /* ---------- demo: no diagnostic link (the emulator), or asked for ---------- */
         const t0 = Date.now();
         const demo = () => {

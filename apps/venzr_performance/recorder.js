@@ -137,6 +137,11 @@ class Recorder {
         this.ring = [];                 // [t, ...COLS]
         this.open = null;               // a recording being taken: { kind, at, until, rows: [] }
         this.index = [];
+        this.load();
+    }
+
+    /** The kept recordings' list (again after recordings were added to the folder). */
+    load() {
         try { this.index = JSON.parse(fs.readFileSync(path.join(this.dir, 'index.json'), 'utf8')); } catch (e) { this.index = []; }
     }
 

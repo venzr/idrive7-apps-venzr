@@ -1,0 +1,19 @@
+{
+  "id": "performance-history",
+  "kind": "tool",
+  "version": "1.0.0",
+  "title": "Performance: bring over old history",
+  "description": "Copies your runs, pulls, stops, records and fuel history from Drag Timer, Virtual Dyno, Brake Test, G-Force and Flex Fuel into Performance. Runs once when installed; the old apps keep theirs",
+  "mguHmi": ["ID7"],
+  "optional": true,
+  "uninstallable": true,
+  "requires": { "mgu-deploy": "0.6.1", "venzr_performance": "1.1.0" },
+  "files": [
+    { "path": "import.sh", "mode": "0644" }
+  ],
+  "units": [],
+  "enable": [],
+  "recmgr": [],
+  "restart": [],
+  "postInstall": ["import.sh"]
+}
