@@ -1,0 +1,8 @@
+<!-- accent: #81c4ff -->
+<path d="M30 104 A 52 52 0 1 1 110 104" fill="none" stroke="#2a313c" stroke-width="15" stroke-linecap="round"/>
+<path d="M30 104 A 52 52 0 0 1 36.500 31.200" fill="none" stroke="#81c4ff" stroke-width="15" stroke-linecap="round"/>
+<path d="M50 22.600 A 52 52 0 0 1 90 22.600" fill="none" stroke="#1f6fc0" stroke-width="15"/>
+<path d="M103.500 31.200 A 52 52 0 0 1 110 104" fill="none" stroke="#e7222e" stroke-width="15" stroke-linecap="round"/>
+<path d="M64 74 L96 42 L77 81 Z" fill="#ffffff"/>
+<circle cx="70" cy="78" r="10" fill="#ffffff"/>
+<circle cx="70" cy="78" r="4" fill="#14181f"/>
