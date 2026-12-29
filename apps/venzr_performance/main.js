@@ -6,7 +6,8 @@
  * { start(ctx), background? } instead of calling mgu.run. Each gets a ctx of its own (partFor)
  * that looks like the kit's: what it draws, its buttons, taps and tabs only reach the screen
  * while it is the one shown. All are started together, so each keeps measuring while
- * another is on screen (Flex Fuel reads the engine unit only on its own pages and, for E%, on the menu).
+ * another is on screen (Flex Fuel reads the engine unit only on its own pages and, for E%, on the menu; Live, live.js,
+ * a part of this app's own, only while its pages show).
  */
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
@@ -22,9 +23,10 @@ const PARTS = [
     { id: 'brake', name: 'Brake Test', action: 'Cancel run', mod: require('./brake') },
     { id: 'gforce', name: 'G-Force', action: 'Reset max', mod: require('./gforce') },
     { id: 'flex', name: 'Ethanol', action: 'Check sources again', mod: require('./flex') },
+    { id: 'live', name: 'Live', action: 'Reset low, high', mod: require('./live') },
 ];
 // settings two apps both have with different meanings: each keeps its own (app.json)
-const OWN_KEYS = { draggy: { flat: 'draggy_flat', air: 'draggy_air' }, dyno: { air: 'dyno_air' }, brake: { flat: 'brake_flat' }, gforce: {}, flex: {} };
+const OWN_KEYS = { draggy: { flat: 'draggy_flat', air: 'draggy_air' }, dyno: { air: 'dyno_air' }, brake: { flat: 'brake_flat' }, gforce: {}, flex: {}, live: {} };
 // bar buttons each part uses (Menu and Settings are the host's / the kit's)
 const BUTTONS = {
     menu: [],
@@ -33,6 +35,7 @@ const BUTTONS = {
     brake: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
     gforce: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV', 'BTN_PLAY', 'BTN_RATE', 'BTN_START'],
     flex: ['BTN_ACTION', 'BTN_PAGE'],
+    live: ['BTN_ACTION', 'BTN_PAGE', 'BTN_PREV'],
 };
 const ALL_BUTTONS = ['BTN_MENU', 'BTN_ACTION', 'BTN_PAGE', 'BTN_PREV', 'BTN_PLAY', 'BTN_RATE', 'BTN_START'];
 

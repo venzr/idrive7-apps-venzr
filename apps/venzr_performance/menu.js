@@ -121,10 +121,16 @@ module.exports = function createMenu(ctx) {
     const car = new Car(ctx, ['rpm', 'speed', 'temps', 'accel']);
     const read = reader(ctx.dataDir);
 
-    function live(cv, t, m, d, mph, fuel) {
+    function live(cv, t, m, d, mph, fuel, open) {
         const x = 24, w = 348, h = END - TOP;
         G.card(cv, x, TOP, w, h, undefined, t.sel || t.accent);
         G.heading(cv, t, 'Live', x + 24, TOP + 44, 34);
+        // pressed: the Live pages (live.js)
+        if (open && cv.own) {
+            cv.text('More', x + w - 52, TOP + 42, 24, t.text, { font: 'bold', align: 'right' });
+            G.glyph(cv, 'right', x + w - 32, TOP + 34, 11, t.sel || t.accent);
+            cv.target(x, TOP, w, h, () => open('live', 0), 'tile-live', 10);
+        }
         const temp = (c) => (G.isNum(c) ? String(Math.round(mph ? c * 1.8 + 32 : c)) : '--'), deg = mph ? '°F' : '°C';
         const g = G.isNum(d.gLong) || G.isNum(d.gLat) ? G.hold('menu-g', Math.hypot(d.gLong || 0, d.gLat || 0), 200).toFixed(2) : '--';
         [
@@ -174,7 +180,7 @@ module.exports = function createMenu(ctx) {
     return function draw(cv, t, parts, open, fuel, news) {
         const d = car.data(), mph = settings.get('speedUnit') === 'mph', m = mColours(t);
         const failed = (id) => !!parts.find((p) => p.id === id).error;
-        live(cv, t, m, d, mph, fuel);
+        live(cv, t, m, d, mph, fuel, failed('live') ? null : open);
 
         const tw = Math.floor((X1 - X0 - 3 * GAP) / 4);
         TILES.forEach((q, i) => {
