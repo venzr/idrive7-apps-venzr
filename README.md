@@ -14,17 +14,19 @@
   <b><a href="#log-a-pull-for-your-tuner">Logging</a></b> &nbsp;·&nbsp;
   <b><a href="#bring-over-your-old-history">Old history</a></b> &nbsp;·&nbsp;
   <b><a href="#good-to-know">Good to know</a></b> &nbsp;·&nbsp;
+  <b><a href="#garage">Garage</a></b> &nbsp;·&nbsp;
   <b><a href="#the-original-project">The original project</a></b>
 </p>
 
 This repository is a fork of [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps).
 It adds **Performance** (`apps/venzr_performance`), which puts four of that project's apps behind one tile: Drag Timer,
 Virtual Dyno, G-Force and Flex Fuel. They share one home screen, one look and one set of units, and
-there are new live engine pages and a data logger. All the original apps are still here too.
+there are new live engine pages and a data logger. There is a second app, **[Garage](#garage)**, for faults, the battery and
+services. All the original apps are still here too.
 
 > **Use it at your own risk.** This is an unofficial hobby project, not affiliated with or endorsed by BMW AG. You are
 > changing your own head unit. Use it on a closed track or with the car parked, and keep your eyes on the road.
-> Performance is new and has run in very few cars, so check its numbers before you rely on them.
+> Both apps are new and have run in very few cars, so check their numbers before you rely on them.
 
 ## Install Performance
 
@@ -33,9 +35,9 @@ You need a BMW with iDrive 7 (MGU) that already has root SSH and the
 
 1. In the MGU Store, open **Settings → Add source**.
 2. Enter `venzr/idrive7-apps-venzr`, branch `main`.
-3. Install **Performance**. The car builds the app itself, so give it a few minutes.
+3. Install **Performance**, **Garage** or both. The car builds each app itself, so give it a few minutes.
 
-To update later, refresh the source and update Performance in the Store. Updating keeps your runs. Uninstalling may not.
+To update later, refresh the source and update the app in the Store. Updating keeps your runs. Uninstalling may not.
 
 ## What's in it
 
@@ -139,7 +141,7 @@ files and never changes them. The code is in [`kit/history-import`](kit/history-
   some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
   doesn't answer is left out and listed at the bottom of the page.
 - **One app at a time.** Close Live Data, M Vitals and the old separate apps while you use Performance, so they don't all
-  ask the engine computer at once.
+  ask the engine computer at once. Garage can stay installed next to it.
 - **Your data stays in the car.** Runs and fill-ups, including where you filled up, are saved in the app's own folder.
 - **The font** is [Saira](https://fonts.google.com/specimen/Saira) (SIL Open Font License), not BMW's own.
 - **"Demo" or "Sample data"** on a page means those numbers don't come from your car.
@@ -153,10 +155,46 @@ tune and a photo of the screen. For ethanol, a photo of the Sensor page helps mo
 
 ---
 
+<a name="garage"></a>
+
+<h1 align="center">Garage</h1>
+
+<h3 align="center">Fault scanner, 12 V battery health and your own service list, in the same look.</h3>
+
+<p align="center">
+  <img src="docs/media/garage/home.webp" alt="Garage home screen: what needs attention, faults, battery health and the next service" width="100%">
+</p>
+
+Install it from the same source, see [Install](#install-performance). Warm-Up and Live Data are planned.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/media/garage/faults.webp" alt="Fault Scanner with three faults" width="100%"><br><b>Fault Scanner</b><br><sub>Asks every control unit for stored faults and shows them in words, with the date each was first found. Clear faults asks first, then scans again by itself and says what came back.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/garage/battery.webp" alt="Battery page: 91 % health and the last 30 starts" width="100%"><br><b>Battery</b><br><sub>The car's own health and charge numbers, the voltage after standing and the dip while starting, for every start.</sub></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/media/garage/service.webp" alt="Service list with miles left for each item" width="100%"><br><b>Service</b><br><sub>Your own list: what is due next, in miles or by date. The car's mileage is read by itself.</sub></td>
+<td valign="top"><img src="docs/media/garage/service-edit.webp" alt="Putting in an oil change: date, mileage and when to replace" width="100%"><br><b>Put in a service</b><br><sub>When it was done, at what mileage, and at what mileage or date it is due again.</sub></td>
+</tr>
+</table>
+
+- **Clearing faults** erases the stored list, not the cause. It works with the ignition on and the car standing still. Some control units refuse
+  while the engine runs. It is the only thing Garage ever changes in the car.
+- **Scan with the ignition on.** With it off, most control units are asleep, and Garage says so.
+- **Service is your own list.** It doesn't reset the car's service reminders. Those are shown on their own page.
+- **The battery verdict is a guide**, made with general limits for 12 V batteries, not BMW's. A load test at a shop is the real answer. Health and charge
+  need an engine computer that reports them (DME8FF). Others give the voltage only.
+- **It doesn't keep the car awake.** Garage takes a few readings around each start and then stops. Once the car is locked it asks for nothing. With the
+  Battery page open and the engine running it reads every two seconds.
+
+The code is in [`apps/venzr_garage`](apps/venzr_garage), its licences in the [`NOTICE`](apps/venzr_garage/NOTICE).
+
+---
+
 <a name="the-original-project"></a>
 
 > **From here on, this is the original project's guide**, for all of its apps and for building your own. Its install steps
-> use the original repository. For Performance, use the source above.
+> use the original repository. For Performance and Garage, use the source above.
 
 **English** | [中文 (Chinese translation)](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [Русский (Russian translation)](README.ru.md) | [한국어 수정본](README.ko.md) | [Español](README.es.md)
 
@@ -371,6 +409,7 @@ the unit and kept across reboots.
 | App | What it does |
 |---|---|
 | **Performance** (this fork) | Drag Timer, Virtual Dyno, G-Force and Flex Fuel in one app, with live engine pages and a data logger. See [the top of this page](#performance). |
+| **Garage** (this fork) | Fault scanner, 12 V battery health and your own service list. See [Garage](#garage). |
 | **Redline** | <b>On the centre screen</b><ul><li>Live Cockpit tach: rev bar, rpm, gear, speed and 12 shift lights.</li><li>Shift point: the lights, gear and a SHIFT prompt turn red (optional strobe and screen flash).</li><li>Grades every hand upshift aimed at the shift point (EARLY / SPOT ON / LATE / LIMITER), with a shift log and accuracy stats.</li><li>Cold-engine guard: a lower shift point until the oil is warm; optionally a yellow shift band on the rev bar when warm.</li><li>Oil, coolant and intake air temperatures.</li><li>Diesel and petrol defaults, read from the car; any of them can be set by hand.</li></ul><b>On the windscreen HUD</b>, by <a href="https://github.com/biscotit">@biscotit</a> (experimental, needs <a href="https://github.com/robertnisipeanu/idrive-apps">cluster-render</a>)<ul><li>Shift lights timed to your reaction, the gear with D / S / M, downshift arrows (every gear you can drop, or the best one), shift grades and up to four readouts.</li><li>KNOCK when the engine pulls timing, and your launch time (0-100 km/h or 0-60 mph) against your best.</li><li>Nine layouts, including three after BMW M's own HUDs (F80 M3/M4, G80 M3/M4, E60 M5).</li><li>Colour schemes, shift-light styles and gear font, set up on the <i>HUD looks</i> page with a live preview.</li><li>One HUD for every mode, or a Sport HUD and a Comfort / Eco Pro HUD of its own (or none in Comfort).</li><li>While the phone rings, the tach gives way to BMW's call card and comes back 2 s after.</li></ul><b>It learns your car</b> (shown, frozen or reset on the <i>Learned</i> page)<ul><li>The real rev limit, from the limiter.</li><li>A shift point per gear, from the torque curve and gear ratios.</li><li>Your reaction time, so the lights flash early enough.</li><li>Shifts the gearbox makes in D / S aren't graded or learned from.</li></ul>Details in <a href="apps/redline/README.md">apps/redline/README.md</a>. |
 | **Virtual Dyno** | Do a full-throttle pull in one gear and get a power and torque curve, calculated from acceleration, car weight, air drag and rolling resistance. *Calculation*: as before 1.7 (the default: the acceleration sensor alone), or the 1.7 model, being tried on cars: the car's spinning parts (wheels and engine side, by the gear's ratio, so pulls in 2nd and 3rd agree), the road's slope (from the cruise just before the pull), and the acceleration sensor's shape anchored to the wheel speed over the whole pull (taking off the body's squat and the sensor's lag; the speed arrives only 10 times a second, too coarse for its own slope). Optionally corrected to standard air (SAE J1349 or DIN 70020, the pressure read from the engine computer while the Dyno screen shows); the engine computer's own torque gives the drivetrain loss it implies, to check yours against. `apps/dyno/physics.js` has the model; `kit/tools/test_dyno.js` checks it against a made-up car whose power is known, its signals timed as the car sends them. Settings for weight, body shape, drivetrain loss, hp/PS/kW and Nm/lb-ft/kgm. The rpm axis on Auto ends at 6000 for a diesel and 8000 for a petrol (*Engine* setting, as in Redline). Runs are saved; pin one as a baseline to see ± on every new pull (since 1.7 the first and last moments of a pull are left out in every mode, so a curve starts a little higher and ends a little lower than one saved before). Optional overlay of the engine computer's own torque reading. |
 | **Brake Test** | 100-0 and 200-0 km/h (or 60-0 and 100-0 mph): distance, time, peak deceleration and a deceleration trace. The start crossing is interpolated between samples, so results don't depend on the sample rate. Optionally, stops corrected to a flat road (the slope is read standing after the stop). A brake-fade chart compares your last stops and warns when distances grow. Bests plus full history. |

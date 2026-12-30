@@ -1,0 +1,104 @@
+{
+  "id": "venzr_garage",
+  "title": "Garage",
+  "description": "Fault scanner, 12 V battery health and your own service list in one app",
+  "version": "1.0.0",
+  "vendor": "custom",
+  "loggingId": "VZ02",
+  "iconGlyph": "wrench",
+  "autostart": true,
+  "mguHmi": [
+    "ID7"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.18",
+    "mgu-inputgate": "1.1.0"
+  },
+  "signals": {
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: the diagnostic link sends nothing, so it can sleep (kit/runtime/condition.js)",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
+    },
+    "de.bmw.infotainment.checkcontrol.CheckControlMaster": {
+      "_optional": "the car's own messages (Check Control)",
+      "basicList": "rs"
+    },
+    "de.bmw.infotainment.KombiInterface_2": {
+      "_optional": "the messages' names, and the car's own service list",
+      "ccList": "rs",
+      "newCCMessage": "rs",
+      "cbsDataServiceList": "rs"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "_optional": "the mileage, for the service list",
+      "statusRangeTankStatus": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "_optional": "rpm (each start), oil and coolant, the 12 V charge",
+      "statusBattery2": "rs",
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "_optional": "standing still, before faults are cleared",
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "the outside temperature on Home",
+      "ExteriorTemperature": "s"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "Garage",
+      "buttons": [
+        [
+          "BTN_MENU",
+          "Next tool"
+        ],
+        [
+          "BTN_ACTION",
+          "Scan"
+        ],
+        [
+          "BTN_PAGE",
+          "Next page"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Settings"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "speedUnit",
+      "label": "Units",
+      "type": "choice",
+      "default": "mph",
+      "options": [
+        [
+          "mph",
+          "US (mph)"
+        ],
+        [
+          "kmh",
+          "Metric (km/h)"
+        ]
+      ]
+    }
+  ]
+}
