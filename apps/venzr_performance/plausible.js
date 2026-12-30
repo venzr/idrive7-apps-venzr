@@ -9,7 +9,10 @@
  *                                 about 10.5 s, or quicker
  *   topSpeed(list)                the highest of these speeds, a single wrong one left out
  *   hardPull(result)              the same for rolling windows that begin at everyday speeds
+ *   guard(signals)                the codes a car sends for "no value yet" (just under the one for "invalid"), and anything as far off, reach
+ *                                 every page as "invalid": 636 mph or 403 \u00b0F of oil otherwise
  */
+const { watchCondition, isParked } = require('./kit/condition');
 const G0 = 9.80665, MPH = 1.609344;
 const MOST_G = 3, SLACK_KMH = 8, QUICK_MS = 300;        // a reading may be off by this much, over at most this time
 const RUN_G = 2.2, START_G = 0.38, FAR_G = 0.26, ROLL_G = 0.2, EVERYDAY_KMH = 90;
@@ -58,4 +61,27 @@ function topSpeed(list) {
     return v.reduce((m, x, i) => (x <= FASTEST_KMH && (near(i, i - 1) || near(i, i + 1)) ? Math.max(m || 0, x) : m), null);
 }
 
-module.exports = { topSpeed, FASTEST_KMH, SpeedGate, possible, hardStart, hardPull };
+// field: [from, up to (raw, both still possible), the code for "invalid"]
+const POSSIBLE = {
+    actualValueRPMEngineCrankshaft: [0, 48000, 65535], speedVehicleCentreOfGravity: [0, 32000, 65535], actualValueTorqueCrankshaft: [0, 4093, 4095],
+    longitudinalAccelerationCentreOfGravity: [10000, 55000, 65535], lateralAccelerationCentreOfGravity: [10000, 55000, 65535],
+    temperatureEngineDrive: [0, 218, 255], temperatureEngineOilDrive: [0, 218, 255], temperatureExterior: [0, 220, 255],
+};
+function sane(x) {
+    if (!x || typeof x !== 'object') return x;
+    let out = x;
+    Object.keys(x).forEach((k) => { const p = Object.prototype.hasOwnProperty.call(POSSIBLE, k) ? POSSIBLE[k] : null; if (p && isNum(x[k]) && (x[k] < p[0] || x[k] > p[1])) { if (out === x) out = Object.assign({}, x); out[k] = p[2]; } });
+    return out;
+}
+function guard(signals) {
+    const was = signals && signals.watch;
+    if (typeof was !== 'function' || was.sane) return;
+    const watch = function (iface, instance, handlers, ...rest) {
+        const h = {}; Object.keys(handlers || {}).forEach((k) => { h[k] = typeof handlers[k] === 'function' ? (v, ...more) => handlers[k](sane(v), ...more) : handlers[k]; });
+        return was.call(signals, iface, instance, h, ...rest);
+    };
+    watch.sane = true; signals.watch = watch;
+}
+/** fn() when the car is locked and left: the next drive doesn't begin with this one's temperatures */
+const onParked = (signals, log, fn) => watchCondition(signals, log, (n) => { if (isParked(n)) fn(); }, { strict: true });
+module.exports = { guard, onParked, topSpeed, FASTEST_KMH, SpeedGate, possible, hardStart, hardPull };

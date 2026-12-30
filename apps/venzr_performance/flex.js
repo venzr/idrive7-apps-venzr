@@ -26,6 +26,7 @@
  */
 const path = require('path');
 const mgu = require('./kit/mgu');
+const { onParked } = require('./plausible');
 const G = require('./look');
 const { withAlpha } = require('./kit/canvas');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
@@ -247,6 +248,7 @@ module.exports = {
 
         /* ---------- Send Check (sendcheck.js): READY or WAIT for a hard pull, and why ---------- */
         const send = new SC.SendCheck();
+        onParked(ctx.signals, log, () => send.update({ oil: null, coolant: null }));
         ctx.signals.watch('de.bmw.infrastructure.EnvironmentalInformation', '1', {
             ExteriorTemperature: (v) => { const r = v && v.temperatureExterior; if (isNum(r) && r !== 255) send.update({ outside: r * 0.5 - 40 }); },
         }, log).then((s) => log.info('send check: outside temperature ' + (s.error ? 'not available: ' + s.error : 'subscribed')));

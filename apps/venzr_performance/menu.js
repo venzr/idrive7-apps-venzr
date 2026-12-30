@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const G = require('./look');
+const { onParked } = require('./plausible');
 const Car = require('./kit/car');
 const { withAlpha } = require('./kit/canvas');
 const Store = require('./store');
@@ -126,6 +127,7 @@ function mColours(t) {
 module.exports = function createMenu(ctx) {
     const { settings } = ctx;
     const car = new Car(ctx, ['rpm', 'speed', 'temps']);
+    onParked(ctx.signals, ctx.log, () => { delete car.live.oil; delete car.live.coolant; });
     const read = reader(ctx.dataDir);
 
     function badge(cv, id, x, y, r, c) {

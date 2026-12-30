@@ -18,6 +18,7 @@ const G = require('./kit/gauges');
 const Look = require('./look');
 const createMenu = require('./menu');
 const Old = require('./oldhistory');
+const { guard } = require('./plausible');
 
 const PARTS = [
     { id: 'draggy', name: 'Drag Timer', action: 'Reset run', mod: require('./draggy') },
@@ -81,6 +82,7 @@ function lookForHistory(o) {
 
 /** G-Force's recorder also runs without screens (app.json "autostart"). */
 function background(bg) {
+    guard(bg.signals);
     lookForHistory(bg);
     return PARTS[3].mod.background(Object.assign({}, bg, { settings: settingsFor(bg.settings, 'gforce') }));
 }
@@ -89,6 +91,7 @@ mgu.run({
     background,
     async start(ctx) {
         const { ui, settings, log, display } = ctx;
+        guard(ctx.signals);
         lookForHistory(ctx);            // (before the parts read their files)
         font.watch(log);
         usdate.watch(() => settings.get('speedUnit') === 'mph');

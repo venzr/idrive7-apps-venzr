@@ -14,6 +14,7 @@
  * Without a need nothing is asked.
  */
 const Car = require('./kit/car');
+const { onParked } = require('./plausible');
 const G = require('./look');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const TwinDme = require('./kit/twin_dme');
@@ -29,6 +30,7 @@ function create(ctx) {
     const car = new Car(ctx, ['rpm', 'speed', 'temps', 'gear']);
     const link = new ReadOnlyDiag(signals, log);
     link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
+    onParked(signals, log, () => { delete car.live.oil; delete car.live.coolant; });
     const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
     const needs = new Map();
     let running = false, wasOff = false, logging = false, stopped = false;
