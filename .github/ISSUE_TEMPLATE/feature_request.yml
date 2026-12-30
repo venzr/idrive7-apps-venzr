@@ -8,21 +8,8 @@ body:
       label: App
       options:
         - A new app
-        - Ambient config
-        - Brake Test
-        - Doom
-        - Drag Timer
-        - eDrive
-        - Engine Config
-        - Fault Scanner
-        - G-Force
-        - Live Data
-        - M Vitals
-        - Redline
-        - Service
-        - Transmission Config
-        - Virtual Dyno
-        - Warm-Up
+        - Performance
+        - Garage
     validations:
       required: true
   - type: textarea

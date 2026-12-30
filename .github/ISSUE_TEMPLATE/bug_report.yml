@@ -13,30 +13,17 @@ body:
     attributes:
       label: App
       options:
-        - Ambient config
-        - Brake Test
-        - Doom
-        - Drag Timer
-        - eDrive
-        - Engine Config
-        - Fault Scanner
-        - G-Force
-        - Live Data
-        - M Vitals
-        - Redline
-        - Service
-        - Transmission Config
-        - Virtual Dyno
-        - Warm-Up
-        - Other / more than one
+        - Performance
+        - Garage
+        - Both, or the install
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: App version
-      description: In the app's Settings, at the top (for example 2.7.4).
-      placeholder: "2.7.4"
+      description: In the app's Settings, at the top (for example 1.7.2).
+      placeholder: "1.7.2"
     validations:
       required: true
   - type: input
@@ -67,8 +54,8 @@ body:
       description: The steps, and whether the car was parked, idling or driving.
       placeholder: |
         1. Start the engine
-        2. Open the app, Colour tab
-        3. Pick a colour
+        2. Open Garage, Fault Scanner
+        3. Press Scan
   - type: markdown
     attributes:
       value: |
