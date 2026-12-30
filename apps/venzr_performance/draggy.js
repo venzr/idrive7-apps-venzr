@@ -361,9 +361,11 @@ module.exports = {
         // about to start a run), and not at all with the setting off. The link opens on the first read.
         const baroCfg = (ctx.spec.config && ctx.spec.config.baro) || [];
         const baroEcu = (ctx.spec.config && ctx.spec.config.baroEcu) || 18;
+        let stopped = false;           // Stop all, in any app's settings: nothing is asked until it ends
+        if (ctx.onPanic) ctx.onPanic((on) => { stopped = !!on; });
         let link = null, rd = null, baroBusy = false, baroFails = 0, baroNext = Date.now() + 15000;
         async function readBaro() {
-            if (airMode() === 'off' || feedDemo || baroBusy || Date.now() < baroNext || !baroCfg.length) return;
+            if (airMode() === 'off' || stopped || feedDemo || baroBusy || Date.now() < baroNext || !baroCfg.length) return;
             if (ui.isVisible && !ui.isVisible('MAIN')) return;
             if (timer.state === 'run' || roll.state === 'run' || (G.isNum(live.g) && live.g > 0.15)) return;
             baroBusy = true;
@@ -617,7 +619,7 @@ module.exports = {
             const third = (w2 - 48 - 24) / 3;
             G.button(cv, t, x2 + 24, by, w2 - 48, bh, 'Share', () => shareRun(r), { key: 'run-share', primary: true, color: t.sel || t.accent });
             G.button(cv, t, x2 + 24, by + bh + 12, third, bh, 'Compare', () => { cmp.set('b', r); open = null; return go(4); }, { key: 'run-compare', busy: !runsMatch(r) });
-            G.button(cv, t, x2 + 24 + third + 12, by + bh + 12, third, bh, 'Delete', () => { removeRun(r); open = null; return render(); }, { key: 'run-delete', confirm: true });
+            G.button(cv, t, x2 + 24 + third + 12, by + bh + 12, third, bh, 'Delete', () => { removeRun(r); open = null; return render(); }, { key: 'run-delete-' + r.at, confirm: true });
             G.button(cv, t, x2 + 24 + 2 * (third + 12), by + bh + 12, third, bh, 'Back', () => { open = null; return render(); }, { key: 'run-back' });
         }
 

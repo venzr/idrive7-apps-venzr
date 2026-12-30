@@ -90,11 +90,13 @@ module.exports = {
         /** { c, kPa } now: demo air in the demo; a pressure older than an hour doesn't count */
         const airNow = () => (car.data().demo ? { c: 18, kPa: 100.2 } : { c: air.c, kPa: air.pT && Date.now() - air.pT < 3600000 ? air.kPa : null });
         const baroCfg = (ctx.spec.config && ctx.spec.config.baro) || [], baroEcu = (ctx.spec.config && ctx.spec.config.baroEcu) || 18;
+        let stopped = false;           // Stop all, in any app's settings: nothing is asked until it ends
+        if (ctx.onPanic) ctx.onPanic((on) => { stopped = !!on; });
         let link = null, rd = null, baroBusy = false, baroFails = 0, baroNext = Date.now() + 15000;
         async function readBaro() {
             // not with the setting off, not in the demo, only while the Dyno screen shows (it changes slowly; control unit
             // reads are kept to visible pages), never during a pull or while the car speeds up (one may start)
-            if (airMode() === 'off' || !shown || car.data().demo || baroBusy || Date.now() < baroNext || !baroCfg.length) return;
+            if (airMode() === 'off' || stopped || !shown || car.data().demo || baroBusy || Date.now() < baroNext || !baroCfg.length) return;
             if (pull || (G.isNum(car.data().gLong) && car.data().gLong > 0.08)) return;
             baroBusy = true;
             try {
@@ -311,7 +313,7 @@ module.exports = {
                 cur.method === 2 && cur.calc === 'full' && cur.slopeKnown ? 'slope ' + (cur.slope >= 0 ? '+' : '') + (cur.slope / 9.80665 * 100).toFixed(1) + ' %' : null].filter(Boolean).join('   ');
             G.put(cv, how, x + 26, 126, 21, w - 210, t.dim);
             G.put(cv, Conditions.line(Conditions.get(cur), mph()) || 'Conditions not saved with this one', x + 26, 153, 21, w - 210, t.dim);
-            G.button(cv, t, G.X1 - 16 - 130, 122, 130, 44, 'Delete', () => removePull(cur), { key: 'dyno-delete', confirm: true });
+            G.button(cv, t, G.X1 - 16 - 130, 122, 130, 44, 'Delete', () => removePull(cur), { key: 'dyno-delete-' + cur.at, confirm: true });
             plot(cv, t, x + 74, 178, w - 156, B - 178 - 48, cur, base);
         }
 

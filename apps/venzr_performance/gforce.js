@@ -30,6 +30,7 @@ const { Recorder, Triggers, RATE_MS } = require('./recorder');
 const BB = require('./bbview');
 const Store = require('./store');
 const Clock = require('./clock');
+const { SpeedGate, FASTEST_KMH } = require('./plausible');
 
 const W = 1600, H = 520;
 const MPH = 1.609344;
@@ -116,7 +117,7 @@ module.exports = {
 
         const FILE = path.join(ctx.dataDir, 'gforce_records.json');
         const rec = {};
-        const readSaved = () => { try { Object.assign(rec, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ } };
+        const readSaved = () => { try { Object.assign(rec, JSON.parse(fs.readFileSync(FILE, 'utf8'))); if (rec.vmax && !(rec.vmax.v <= FASTEST_KMH)) delete rec.vmax; } catch (e) { /* first start */ } };
         readSaved();
         const demoRec = {};
         let saveTimer = null;
@@ -134,6 +135,8 @@ module.exports = {
         };
         newSession();
         const smooth = [];
+        let rawSpeed = null;
+        const gate = new SpeedGate((t, v) => { if (v <= FASTEST_KMH) S.vmax = Math.max(S.vmax, v); });
         let cur = { lat: null, long: null };
 
         car.onSample((d, t) => {
@@ -155,7 +158,8 @@ module.exports = {
             const a = (Math.atan2(lat, long) * 180 / Math.PI + 360) % 360;
             const si = Math.floor(a / (360 / SECT)) % SECT;
             S.env[si] = Math.max(S.env[si], comb);
-            if (G.isNum(d.speed)) S.vmax = Math.max(S.vmax, d.speed);
+            // (one wrong reading isn't a top speed: it would stay the record for good)
+            if (G.isNum(d.speed) && d.speed !== rawSpeed) { rawSpeed = d.speed; gate.take(t, d.speed); }
             if (G.isNum(d.rpm)) S.rpmMax = Math.max(S.rpmMax, d.rpm);
             S.trail.push([t, lat, long]);
             const keep = settings.get('trail') * 1000;

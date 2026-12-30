@@ -290,7 +290,7 @@ module.exports = {
         let shown = false, timer = null, panic = false, busy = false;
         // the Performance menu shows E%: only that is read then (no tyres, tank level, intake air, search or Pull Guard)
         let glance = false, wokeAt = 0;
-        if (ctx.onPanic) ctx.onPanic((on) => { panic = !!on; if (panic) { if (guard.active) guard.end(Date.now()); link.cancel(); log.info('Stop all: not reading'); } });
+        if (ctx.onPanic) ctx.onPanic((on) => { panic = !!on; if (panic) { if (guard.active) guard.end(Date.now()); link.cancel(); log.info('Stop all: not reading'); } else if ((shown || glance) && !timer && !busy) timer = setTimeout(tick, 0); });
         async function tick() {
             timer = null;
             // (the car locked and left: the cluster is let go as well, so that it can sleep; back with the next look)

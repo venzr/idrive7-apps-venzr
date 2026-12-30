@@ -7,6 +7,7 @@
  *   parseCsv(text)         the recorder's CSV back to [{ t, rpm, speed, gLong, gLat, torque }]
  *   summary(rows, at)      { vmax, brake, gMax, kwMax, secs } of a recording
  */
+const { topSpeed } = require('./plausible');
 const G = require('./look');
 const { withAlpha } = require('./kit/canvas');
 
@@ -33,9 +34,8 @@ function parseCsv(text) {
 }
 
 function summary(rows, at) {
-    let vmax = null, brake = null, gMax = null, kwMax = null;
+    const vmax = topSpeed(rows.map((r) => r.speed)); let brake = null, gMax = null, kwMax = null;
     rows.forEach((r) => {
-        if (isNum(r.speed)) vmax = Math.max(vmax || 0, r.speed);
         if (isNum(r.gLong)) brake = Math.min(brake === null ? 0 : brake, r.gLong);
         if (isNum(r.gLong) || isNum(r.gLat)) gMax = Math.max(gMax || 0, Math.hypot(r.gLong || 0, r.gLat || 0));
         if (isNum(r.torque) && isNum(r.rpm)) kwMax = Math.max(kwMax || 0, r.torque * r.rpm / 9549);
@@ -47,7 +47,7 @@ function summary(rows, at) {
 /* Two charts over time: the speed, and g forward / backward (and sideways). */
 function charts(cv, t, x, y, w, h, rows, o) {
     const x0 = o.x0, x1 = o.x1, k = o.mph ? 1 / 1.609344 : 1, step = Math.max(1, Math.floor(rows.length / 400));
-    const vmax = rows.reduce((m, r) => (isNum(r.speed) ? Math.max(m, r.speed * k) : m), 0), ytop = ceilTo(vmax * 1.1, 40);
+    const vmax = (topSpeed(rows.map((r) => r.speed)) || 0) * k, ytop = ceilTo(vmax * 1.1, 40);
     const pick = (f) => rows.filter((r, i) => i % step === 0).map((r) => [(r.t - o.zero) / 1000, f(r)]);
     const half = Math.floor((h - 20) / 2), gy = y + half + 20, c = G.tone(t, 'gforce'), xf = (v) => (v > 0 ? '+' : '') + Math.round(v);
     const a = G.chart(cv, t, x, y, w, half, { xMin: x0, xMax: x1, yMax: ytop, yStep: ytop / 2, xFmt: xf, xUnit: 's', padTop: 30,

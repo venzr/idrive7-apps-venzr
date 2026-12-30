@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",

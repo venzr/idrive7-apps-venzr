@@ -26,6 +26,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { topSpeed } = require('./plausible');
 const Store = require('./store');
 
 const RATE_MS = 100, PRE_MS = 60000, POST_MS = 15000, SPORT_TAIL_MS = 10000, SPORT_MAX_MS = 30 * 60000, KEEP = 30;
@@ -199,9 +200,8 @@ class Recorder {
         if (o.kind === 'sport') o.rows = thin(o.rows, o.marks || []);
         const thinned = o.rows.length < rowsAll;
         const lines = ['time,' + COLS.join(',')].concat(o.rows.map((r) => [new Date(r[0]).toISOString()].concat(r.slice(1).map(cell)).join(',')));
-        let vmax = null, gMax = null;
+        const vmax = topSpeed(o.rows.map((r) => r[2])); let gMax = null;
         o.rows.forEach((r) => {
-            if (isNum(r[2])) vmax = Math.max(vmax || 0, r[2]);
             if (isNum(r[3]) || isNum(r[4])) gMax = Math.max(gMax || 0, Math.sqrt(Math.pow(r[3] || 0, 2) + Math.pow(r[4] || 0, 2)));
         });
         const entry = { file, kind: o.kind, at: o.at, ms: o.rows[o.rows.length - 1][0] - o.rows[0][0], rows: o.rows.length, rowsAll, thinned, vmax, gMax };

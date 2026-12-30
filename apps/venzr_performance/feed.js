@@ -31,11 +31,13 @@ function create(ctx) {
     link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
     const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
     const needs = new Map();
-    let running = false, wasOff = false, logging = false;
+    let running = false, wasOff = false, logging = false, stopped = false;
+    // (Stop all, in any app's settings: nothing is asked until it ends)
+    if (ctx.onPanic) ctx.onPanic((on) => { stopped = !!on; if (on) link.cancel(); });
 
     // the engine unit's reads over the car's network instead, where that is quicker (direct.js); off unless switched on.
     // What may be asked is checked before it gets there (kit/readonly-diag.js), and it is only used while something is read
-    const direct = new Direct({ log, allowed: () => needs.size > 0 && link.available && !link.parked, hold: () => logging, took: () => ({ ms: link.stats.ms, n: link.stats.timed }),
+    const direct = new Direct({ log, allowed: () => needs.size > 0 && !stopped && link.available && !link.parked, hold: () => logging, took: () => ({ ms: link.stats.ms, n: link.stats.timed }),
         ask: (unit, bytes) => link.physical(unit, bytes[0], bytes.slice(1), 1500, (u) => (u[0] === 0x62 && u[1] === bytes[1] && u[2] === bytes[2]) || (u[0] === 0x7F && u[1] === bytes[0])) });
     link.via = (unit, bytes, ms) => (unit === 0x12 ? direct.request(unit, bytes, ms) : undefined);
     const directSync = () => (settings.get('directLink') === true ? direct.start() : direct.stop());
@@ -59,7 +61,7 @@ function create(ctx) {
         if ((k === 'oil' || k === 'coolant') && isNum(d[k])) return d[k];
         return demo() ? sample(k) : reader.get(k);
     }
-    const says = () => (demo() ? 'Sample data' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : link.silent(0x12) || reader.quiet() ? 'The engine computer is not answering. Is the ignition on?' : null);
+    const says = () => (demo() ? 'Sample data' : stopped ? 'Stopped by Stop all' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : link.silent(0x12) || reader.quiet() ? 'The engine computer is not answering. Is the ignition on?' : null);
 
     async function run() {
         if (running) return;
@@ -68,7 +70,7 @@ function create(ctx) {
             while (needs.size) {
                 const now = Array.from(needs).map(([id, fn]) => ({ id, fn, q: fn() }));
                 const tell = (what) => now.forEach((n) => { if (n.q[what] && needs.get(n.id) === n.fn) n.q[what](); });
-                if (demo() || !link.available || link.parked) {
+                if (demo() || stopped || !link.available || link.parked) {
                     wasOff = wasOff || link.parked;
                     reader.want([], false);
                     tell('idle');

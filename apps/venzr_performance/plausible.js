@@ -7,6 +7,7 @@
  *   possible(result, dist)        every time of a run is one a car can drive (dist(key): metres of a distance split, or null)
  *   hardStart(result)             a launch, not an ordinary start: 0-30 mph / 0-50 km/h in about 3.6 s, or (a small engine) 0-60 mph / 0-100 km/h in
  *                                 about 10.5 s, or quicker
+ *   topSpeed(list)                the highest of these speeds, a single wrong one left out
  *   hardPull(result)              the same for rolling windows that begin at everyday speeds
  */
 const G0 = 9.80665, MPH = 1.609344;
@@ -50,4 +51,11 @@ function hardStart(result) {
 }
 const hardPull = (result) => Object.keys(result || {}).some((k) => { const w = span(k); return !w || w.from >= EVERYDAY_KMH || average(w, result[k]) >= ROLL_G; });
 
-module.exports = { SpeedGate, possible, hardStart, hardPull };
+const FASTEST_KMH = 420, SPIKE_KMH = 40;       // no car it runs in is faster
+/** The highest of a recording's speeds (km/h, null where there is none), without one that neither neighbour bears out. */
+function topSpeed(list) {
+    const v = list.filter(isNum), near = (i, j) => j < 0 || j >= v.length ? v.length === 1 : Math.abs(v[i] - v[j]) <= SPIKE_KMH;
+    return v.reduce((m, x, i) => (x <= FASTEST_KMH && (near(i, i - 1) || near(i, i + 1)) ? Math.max(m || 0, x) : m), null);
+}
+
+module.exports = { topSpeed, FASTEST_KMH, SpeedGate, possible, hardStart, hardPull };

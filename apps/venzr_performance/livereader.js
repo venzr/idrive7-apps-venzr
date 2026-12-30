@@ -25,7 +25,7 @@ const SLOW_LINK_MS = 6000, SLOW_OLD_MS = 15000, QUICK_MS = 250;      // slow val
 class LiveReader {
     constructor(link, opts) {
         this.link = link; this.twin = opts.twin; this.log = opts.log; this.now = opts.now || Date.now;
-        this.ch = {}; this.lens = {}; this.alone = {}; this.keys = []; this.wantMis = false; this.woken = 0;
+        this.ch = {}; this.lens = {}; this.alone = {}; this.noes = {}; this.keys = []; this.wantMis = false; this.woken = 0;
         this.misfires = null; this.misState = 'asking'; this.mis = { mode: null, units: null, next: 0 };
         this.rd = new DidReader(link, { ecu: DME });
         this.index = undefined;             // the engine unit's type is asked first (undefined: not yet)
@@ -72,7 +72,7 @@ class LiveReader {
         const index = this.twin.index || null;
         if (this.index !== index) {
             this.index = index; this.type = TYPES[index] || null;
-            this.ch = {}; this.lens = {}; this.alone = {}; this.mis = { mode: null, units: null, next: 0 }; this.misState = 'asking';
+            this.ch = {}; this.lens = {}; this.alone = {}; this.noes = {}; this.mis = { mode: null, units: null, next: 0 }; this.misState = 'asking';
             if (this.log) this.log.info('live: engine unit ' + this.index + ' ' + (this.type || 'of another type') + (known(this.type) ? '' : ', standard values only'));
         }
     }
@@ -98,9 +98,18 @@ class LiveReader {
         if (c.misses >= (c.state === 'ok' ? 6 : refused ? 1 : 2)) this._next(c);
     }
 
+    /**
+     * Ask, and once more when refused: every app hears every answer, and a refusal doesn't say of what, so it may be the answer to
+     * what another app asked (Garage works beside this one).
+     */
+    async _twice(ask) {
+        const u = await ask();
+        return u && u[0] === 0x7F && u[2] !== 0x21 && u[2] !== 0x78 ? ask() : u;
+    }
+
     async _one(c) {
         const t0 = this.now(), q = c.list[c.i], ecu = q.ecu || DME, obd = q.p !== undefined, did = q.b === undefined ? q.f : q.b;
-        const u = obd ? await this.link.physical(ecu, 0x01, [q.p], 1000, (x) => (x[0] === 0x41 && x[1] === q.p) || (x[0] === 0x7F && x[1] === 0x01)) : await this.link.read(ecu, did, 1000);
+        const u = await this._twice(() => (obd ? this.link.physical(ecu, 0x01, [q.p], 1000, (x) => (x[0] === 0x41 && x[1] === q.p) || (x[0] === 0x7F && x[1] === 0x01)) : this.link.read(ecu, did, 1000)));
         if (u === undefined) return;                                    // the page was left
         if (!u) { this._silence(); this._missed(c, false); return; }
         this._heard(); this._timed(t0);
@@ -123,18 +132,21 @@ class LiveReader {
         const qs = list.map((c) => c.list[c.i]), dids = qs.map((q) => (q.b === undefined ? q.f : q.b)), lens = {};
         const uniq = dids.filter((d, i) => dids.indexOf(d) === i);
         dids.forEach((d, i) => { lens[d] = this._len(qs[i], d); });
-        const t0 = this.now(), u = await this.link.readMany(DME, uniq, 1000);
+        const t0 = this.now(), set = uniq.join(), u = await this._twice(() => this.link.readMany(DME, uniq, 1000));
         if (u === undefined) return;
         if (!u) { this._silence(); list.forEach((c) => this._missed(c, false)); return; }
         this._heard(); this._timed(t0);
         if (u[0] === 0x7F && (u[2] === 0x21 || u[2] === 0x78)) return;       // busy: the next round
         const got = u[0] === 0x62 ? split(u, lens) : null;
         if (!got) {
+            // (only when it goes on like this: read one by one, the logger is many times slower)
+            if ((this.noes[set] = (this.noes[set] || 0) + 1) < 3) return;
             // not this way: the ones never seen alone are, first; when all were, this unit doesn't take several at once
             const fresh = uniq.filter((d) => this.lens[d] === undefined);
             (fresh.length ? fresh : uniq).forEach((d) => { this.alone[d] = true; });
             return;
         }
+        delete this.noes[set];
         list.forEach((c, i) => {
             const r = got[dids[i]];
             if (r) this.lens[dids[i]] = r.length - 3;
