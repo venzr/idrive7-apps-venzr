@@ -12,6 +12,7 @@
 require('./clock');                       // (first of all: a steady Date.now)
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
+const titles = require('./titles');
 const mgu = require('./kit/mgu');
 const { watchCondition, CONDITIONS } = require('./kit/condition');
 const G = require('./kit/gauges');
@@ -134,6 +135,7 @@ mgu.run({
             if (id !== 'menu' && parts[id].error) return null;
             current = id;
             log.info('showing ' + id);
+            if (display.screen) display.screen.title = titles.of(id);
             display.closeSheet();
             display.focusKey = null; display.focused = null; display.focusTab = null;
             // which settings are offered (app.json "when"); kept out of the settings history

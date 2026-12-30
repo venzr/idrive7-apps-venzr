@@ -11,6 +11,7 @@
 require('./clock');                       // (first of all: a steady Date.now)
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
+const titles = require('./titles');
 const mgu = require('./kit/mgu');
 const Look = require('./look');
 const Car = require('./car');
@@ -58,6 +59,7 @@ mgu.run({
             at = id;
             if (ctx.display) { ctx.display.focusKey = null; ctx.display.focused = null; ctx.display.focusTab = null; }
             if (cur()) cur().enter();
+            if (ctx.display && ctx.display.screen) ctx.display.screen.title = titles.of(id);
             log.info('showing ' + id); tell();
             return kick();
         }
