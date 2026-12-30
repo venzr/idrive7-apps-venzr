@@ -5,7 +5,7 @@
 <h3 align="center">Drag timer, dyno, data logger, G-force, ethanol and live engine gauges, in one app for BMW iDrive 7.</h3>
 
 <p align="center">
-  <img src="docs/media/performance/home.webp" alt="Performance home screen: live values along the top, best 0-60, quarter mile and 60-130, wheel power with its curve, and a card for each other tool" width="100%">
+  <img src="docs/media/performance/home.gif" alt="Performance home screen: live values along the top, best 0-60, quarter mile and 60-130, wheel power with its curve, and a card for each other tool" width="100%">
 </p>
 
 <p align="center">
@@ -43,32 +43,32 @@ To update later, refresh the source and update the app in the Store. Updating ke
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/media/performance/launch.webp" alt="Launch page" width="100%"><br><b>Launch and Rolling</b><br><sub>0-60, 0-100, 1/8 and 1/4 mile with trap speeds; rolling 60-130 and 130-160 mph. Best times and history, with downhill runs kept out of the bests.</sub></td>
-<td width="50%" valign="top"><img src="docs/media/performance/dyno.webp" alt="Dyno page" width="100%"><br><b>Dyno</b><br><sub>Power and torque curves from a full-throttle pull, at the wheels (whp, wtq) or the crank. Saved pulls to compare.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/performance/launch.gif" alt="Launch page" width="100%"><br><b>Launch and Rolling</b><br><sub>0-60, 0-100, 1/8 and 1/4 mile with trap speeds; rolling 60-130 and 130-160 mph. Best times and history, with downhill runs kept out of the bests.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/performance/dyno.gif" alt="Dyno page" width="100%"><br><b>Dyno</b><br><sub>Power and torque curves from a full-throttle pull, at the wheels (whp, wtq) or the crank. Saved pulls to compare.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/logger.webp" alt="Logger recording a pull" width="100%"><br><b>Logger</b><br><sub>Records boost, timing, knock, AFR, fuel pressures and more as a CSV for <a href="https://datazap.me">Datazap</a>. Send it to your phone with a QR code, or copy it to a USB stick.</sub></td>
-<td valign="top"><img src="docs/media/performance/gforce.webp" alt="G-Force page" width="100%"><br><b>G-Force</b><br><sub>Live grip in every direction, peaks for this drive and all-time records.</sub></td>
+<td valign="top"><img src="docs/media/performance/logger.gif" alt="Logger recording a pull" width="100%"><br><b>Logger</b><br><sub>Records boost, timing, knock, AFR, fuel pressures and more as a CSV for <a href="https://datazap.me">Datazap</a>. Send it to your phone with a QR code, or copy it to a USB stick.</sub></td>
+<td valign="top"><img src="docs/media/performance/gforce.gif" alt="G-Force page" width="100%"><br><b>G-Force</b><br><sub>Live grip in every direction, peaks for this drive and all-time records.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/replay.webp" alt="Replay page" width="100%"><br><b>Recorder and Replay</b><br><sub>Can keep the last minute of driving, save it on a hard stop or at full power, and play it back. Off until you turn it on.</sub></td>
-<td valign="top"><img src="docs/media/performance/ethanol.webp" alt="Ethanol page" width="100%"><br><b>Ethanol</b><br><sub>Ethanol content, tank and history, plus a pre-pull check, a pull check and how much ethanol your stations' E85 really has.</sub></td>
+<td valign="top"><img src="docs/media/performance/replay.gif" alt="Replay page" width="100%"><br><b>Recorder and Replay</b><br><sub>Can keep the last minute of driving, save it on a hard stop or at full power, and play it back. Off until you turn it on.</sub></td>
+<td valign="top"><img src="docs/media/performance/ethanol.gif" alt="Ethanol page" width="100%"><br><b>Ethanol</b><br><sub>Ethanol content, tank and history, plus a pre-pull check, a pull check and how much ethanol your stations' E85 really has.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/live-gauges.webp" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap the live bar on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
-<td valign="top"><img src="docs/media/performance/live-cylinders.webp" alt="Live cylinders page" width="100%"><br><b>Live: Cylinders</b><br><sub>Misfires of each cylinder this drive, timing of each cylinder and knock.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-gauges.gif" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap the live bar on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-cylinders.gif" alt="Live cylinders page" width="100%"><br><b>Live: Cylinders</b><br><sub>Misfires of each cylinder this drive, timing of each cylinder and knock.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/live-temps.webp" alt="Live temperatures page" width="100%"><br><b>Live: Temps and Fuel</b><br><sub>Oil, coolant, charge air, gearbox, radiator, exhaust; fuel trims, load and battery.</sub></td>
-<td valign="top"><img src="docs/media/performance/fill-up.webp" alt="Fill-up page" width="100%"><br><b>Fill-up</b><br><sub>How many gallons of E85 and pump gas to add for the blend you want.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-temps.gif" alt="Live temperatures page" width="100%"><br><b>Live: Temps and Fuel</b><br><sub>Oil, coolant, charge air, gearbox, radiator, exhaust; fuel trims, load and battery.</sub></td>
+<td valign="top"><img src="docs/media/performance/fill-up.gif" alt="Fill-up page" width="100%"><br><b>Fill-up</b><br><sub>How many gallons of E85 and pump gas to add for the blend you want.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/compare.webp" alt="Two dyno pulls compared, with the power gained" width="100%"><br><b>Compare</b><br><sub>Two runs or two pulls side by side, before and after a tune or a part, with what you gained and a warning when they don't compare fairly.</sub></td>
-<td valign="top"><img src="docs/media/performance/run-details.webp" alt="Details of a saved launch" width="100%"><br><b>Run details</b><br><sub>Every run keeps the intake air, ethanol, outside temperature and tune it was made with.</sub></td>
+<td valign="top"><img src="docs/media/performance/compare.gif" alt="Two dyno pulls compared, with the power gained" width="100%"><br><b>Compare</b><br><sub>Two runs or two pulls side by side, before and after a tune or a part, with what you gained and a warning when they don't compare fairly.</sub></td>
+<td valign="top"><img src="docs/media/performance/run-details.gif" alt="Details of a saved launch" width="100%"><br><b>Run details</b><br><sub>Every run keeps the intake air, ethanol, outside temperature and tune it was made with.</sub></td>
 </tr>
 </table>
 
-<sub>The screenshots show sample data.</sub>
+<sub>Recorded in a simulated car with sample data; the white dot is a finger. The simulated car answers faster than a real one, and Replay is sped up.</sub>
 
 - **US units by default:** mph, feet, °F, psi, gallons, whp and wtq, 12-hour times and MM/DD/YYYY dates. *Settings → Units*
   switches speeds, temperatures, pressures and dates to metric. Power, torque, distance and fuel volume have their own settings.
@@ -78,7 +78,7 @@ To update later, refresh the source and update the app in the Store. Updating ke
 
 ## Log a pull for your tuner
 
-<p align="center"><img src="docs/media/performance/logger-qr.webp" alt="A saved log as a QR code on the car's screen" width="100%"></p>
+<p align="center"><img src="docs/media/performance/logger-qr.gif" alt="A saved log as a QR code on the car's screen" width="100%"></p>
 
 1. Open **Logger** and press **Start** before your pull. *What to log* picks the values; the usual tuner set is on.
 2. Press **Stop** after it. A QR code comes up.
@@ -162,25 +162,27 @@ tune and a photo of the screen. For ethanol, a photo of the Sensor page helps mo
 <h3 align="center">Fault scanner, 12 V battery health, your own service list and warm-up, in the same look.</h3>
 
 <p align="center">
-  <img src="docs/media/garage/home.webp" alt="Garage home screen: what needs attention, faults, battery health, the next service and warm-up" width="100%">
+  <img src="docs/media/garage/home.gif" alt="Garage home screen: what needs attention, faults, battery health, the next service and warm-up" width="100%">
 </p>
 
 Install it from the same source, see [Install](#install-performance). Live Data is planned.
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/media/garage/faults.webp" alt="Fault Scanner with three faults" width="100%"><br><b>Fault Scanner</b><br><sub>Asks every control unit for stored faults and shows them in words, with the date each was first found. Clear faults asks first, then scans again by itself and says what came back.</sub></td>
-<td width="50%" valign="top"><img src="docs/media/garage/battery.webp" alt="Battery page: 91 % health and the last 30 starts" width="100%"><br><b>Battery</b><br><sub>The car's own health and charge numbers, the voltage after standing and the dip while starting, for every start.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/garage/faults.gif" alt="Fault Scanner with three faults" width="100%"><br><b>Fault Scanner</b><br><sub>Asks every control unit for stored faults and shows them in words, with the date each was first found. Clear faults asks first, then scans again by itself and says what came back.</sub></td>
+<td width="50%" valign="top"><img src="docs/media/garage/battery.gif" alt="Battery page: 91 % health and the last 30 starts" width="100%"><br><b>Battery</b><br><sub>The car's own health and charge numbers, the voltage after standing and the dip while starting, for every start.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/garage/service.webp" alt="Service list with miles left for each item" width="100%"><br><b>Service</b><br><sub>Your own list: what is due next, in miles or by date. The car's mileage is read by itself.</sub></td>
-<td valign="top"><img src="docs/media/garage/service-edit.webp" alt="Putting in an oil change: date, mileage and when to replace" width="100%"><br><b>Put in a service</b><br><sub>When it was done, at what mileage, and at what mileage or date it is due again.</sub></td>
+<td valign="top"><img src="docs/media/garage/service.gif" alt="Service list with miles left for each item" width="100%"><br><b>Service</b><br><sub>Your own list: what is due next, in miles or by date. The car's mileage is read by itself.</sub></td>
+<td valign="top"><img src="docs/media/garage/service-edit.gif" alt="Putting in an oil change: date, mileage and when to replace" width="100%"><br><b>Put in a service</b><br><sub>When it was done, at what mileage, and at what mileage or date it is due again.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/garage/warmup.webp" alt="Warm-Up: not ready yet, minutes left, temperatures and a rev limit" width="100%"><br><b>Warm-Up</b><br><sub>Ready to drive hard or not yet: oil, coolant and transmission temperatures, about how many minutes are left, and an rpm to stay under until then. After hard driving it counts down a cool-down.</sub></td>
-<td valign="top"><img src="docs/media/garage/drives.webp" alt="Drives: time, miles, top speed, oil temperatures and warm-up time of each drive" width="100%"><br><b>Drives</b><br><sub>Each drive is kept by itself: time, miles, top speed, oil at the start, hottest oil and how long it took to warm up. Revving too early and switching off without a cool-down are marked.</sub></td>
+<td valign="top"><img src="docs/media/garage/warmup.gif" alt="Warm-Up: not ready yet, minutes left, temperatures and a rev limit" width="100%"><br><b>Warm-Up</b><br><sub>Ready to drive hard or not yet: oil, coolant and transmission temperatures, about how many minutes are left, and an rpm to stay under until then. After hard driving it counts down a cool-down.</sub></td>
+<td valign="top"><img src="docs/media/garage/drives.gif" alt="Drives: time, miles, top speed, oil temperatures and warm-up time of each drive" width="100%"><br><b>Drives</b><br><sub>Each drive is kept by itself: time, miles, top speed, oil at the start, hottest oil and how long it took to warm up. Revving too early and switching off without a cool-down are marked.</sub></td>
 </tr>
 </table>
+
+<sub>Recorded in a simulated car with sample data; the white dot is a finger. The fault scan and the warm-up are sped up.</sub>
 
 - **Clearing faults** erases the stored list, not the cause. It works with the ignition on and the car standing still. Some control units refuse
   while the engine runs. It is the only thing Garage ever changes in the car.
