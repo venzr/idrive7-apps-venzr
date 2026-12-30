@@ -33,8 +33,7 @@ const TYPES = ['0F2422', '0F2424', '0F2426', '0F2427', '0F2428', '0F2429', '0F24
 const CHARGING_V = 13.2, OBD_V = 0xF442;
 /** ms that only ever run on evenly: the car may set its clock while a start is being measured */
 const mono = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
-/** a moment, and the ms since it: asleep or not, and whichever way the car's clock was set meanwhile */
-const moment = () => ({ even: Date.now(), clock: new Date().getTime() }), since = (m) => Math.max(Date.now() - m.even, new Date().getTime() - m.clock);
+const { moment, since } = Clock;
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const median = (a) => { const s = a.filter(isNum).sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
 const two = (x) => (isNum(x) ? Math.round(x * 100) / 100 : null);

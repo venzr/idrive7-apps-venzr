@@ -1,11 +1,12 @@
 'use strict';
 /**
- * Garage - the car's health behind one tile, in Performance's look: Fault Scanner, Battery and Service (Warm-Up and Live
- * Data are to come).
+ * Garage - the car's health behind one tile, in Performance's look: Fault Scanner, Battery, Service and Warm-Up (Live
+ * Data is to come).
  *
- * car.js keeps what the car sends by itself, batt.js the battery's readings around each start: both work with or without the
- * screen (app.json "autostart"). scan.js reads and clears the fault memories when asked. faults.js, battery.js, service.js
- * and home.js draw; each page is { tabs, page, draw, tab, enter, scroll, action, shown }.
+ * car.js keeps what the car sends by itself, batt.js the battery's readings around each start, warm.js the
+ * temperatures and the drives: all work with or without the
+ * screen (app.json "autostart"). scan.js reads and clears the fault memories when asked. faults.js, battery.js, service.js,
+ * warmup.js and home.js draw; each page is { tabs, page, draw, tab, enter, scroll, action, shown }.
  */
 require('./clock');                       // (first of all: a steady Date.now)
 const font = require('./font');            // (before anything is drawn)
@@ -15,34 +16,39 @@ const Look = require('./look');
 const Car = require('./car');
 const Batt = require('./batt');
 const { Scanner } = require('./scan');
+const { Warm } = require('./warm');
+const { Trans } = require('./trans');
+const Engine = require('./kit/engine');
 const Home = require('./home');
 
 let shared = null;
 /** the parts that work without the screen, once: whichever of background and start comes first */
 function parts(o) {
     if (shared) return shared;
-    const car = Car.watch({ signals: o.signals, log: o.log });
+    const engine = new Engine({ settings: o.settings, dataDir: o.dataDir, log: o.log }), car = Car.watch({ signals: o.signals, log: o.log, engine });
+    const trans = new Trans({ signals: o.signals, log: o.log }), warm = new Warm({ car, engine, trans, settings: o.settings, dir: o.dataDir, log: o.log });
     const scanner = new Scanner({ signals: o.signals, log: o.log, dir: o.dataDir, speed: () => car.speed, state: () => car.state });
     const watch = Batt.of({ signals: o.signals, log: o.log, dir: o.dataDir, car });
     let stopped = false;
     watch.hold = () => stopped || scanner.busy;
     if (o.onPanic) o.onPanic((on) => { stopped = !!on; scanner.stop(on); });       // (Stop all, in any app's settings)
     car.on((what) => { if (what === 'state' && car.state <= 5) scanner.fresh = false; });
-    shared = { car, scanner, watch };
+    shared = { car, scanner, watch, warm, trans };
     return shared;
 }
 
 mgu.run({
     background: (bg) => { parts(bg); return {}; },
     async start(ctx) {
-        const { ui, settings, log } = ctx, { car, scanner, watch } = parts(ctx);
+        const { ui, settings, log } = ctx, { car, scanner, watch, warm, trans } = parts(ctx);
         font.watch(log); usdate.watch(() => settings.get('speedUnit') === 'mph');
         const U = require('./units')(settings);
         let at = 'home', loop = null;
         const kick = () => { if (loop) loop.kick(); return null; };
         scanner.onChange = kick; Look.onAsk(kick);
-        const o = { car, scanner, watch, U, log, dir: ctx.dataDir, kick };
-        const pages = { faults: require('./faults')(o), battery: require('./battery')(o), service: require('./service')(o) };
+        const o = { car, scanner, watch, warm, wrap: require('./faults').wrap, U, log, dir: ctx.dataDir, kick };
+        const pages = { faults: require('./faults')(o), battery: require('./battery')(o), service: require('./service')(o), warm: require('./warmup')(o) };
+        trans.want = () => pages.warm.wants && !watch.hold();
         o.service = pages.service;
         const cur = () => pages[at] || null;
 
@@ -61,7 +67,7 @@ mgu.run({
             if (p) p.draw(cv, t); else Home.draw(cv, t, o, show);
             return ui.image('MAIN_GFX', cv);
         }
-        const ORDER = ['home', 'faults', 'battery', 'service'];
+        const ORDER = ['home', 'faults', 'battery', 'service', 'warm'];
         ui.onClick('BTN_MENU', () => show(ORDER[(ORDER.indexOf(at) + 1) % ORDER.length]));
         ui.onClick('BTN_PAGE', () => { const p = cur(); if (p) p.tab((p.page + 1) % p.tabs.length); return kick(); });
         ui.onClick('BTN_ACTION', () => { const p = cur(); if (p) p.action(); return kick(); });

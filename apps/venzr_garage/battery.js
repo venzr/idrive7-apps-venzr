@@ -58,7 +58,7 @@ module.exports = function batteryPage(o) {
 
     function how(cv, t) {
         const B = G.bottom(cv), w = (X1 - 24 - GAP) / 2;
-        const col = (x, title, rows) => { G.card(cv, x, 48, w, B - 48); G.heading(cv, t, title, x + 24, 92, 30); let y = 138; rows.forEach(([h, l]) => { cv.text(h, x + 24, y, 27, t.text, { font: 'bold' }); l.forEach((s) => { y += 32; G.put(cv, s, x + 24, y, 24, w - 48, t.dim); }); y += 46; }); };
+        const col = (x, title, rows) => G.lines(cv, t, x, 48, w, B - 48, title, rows);
         col(24, 'What it reads', [['Health and charge', ['The car\'s own numbers, from the sensor on the battery.', 'Not every engine computer gives them.']], ['Parked and dip', ['The voltage before you start, and the lowest while starting.', 'The real dip is short, so it can be lower than shown.']],
             ['Only around a start', ['A few readings as you get in and start, then it stops.', 'Nothing is asked while the car is locked.']]]);
         col(24 + w + GAP, 'How it decides', [['Parked at least ' + Batt.STOOD_H + ' hours', ['Good from ' + Batt.REST.good + ' V.  Low under ' + Batt.REST.low + ' V.']], ['Dip while starting', ['Good from ' + Batt.CRANK.good.toFixed(1) + ' V.  Low under ' + Batt.CRANK.low + ' V.']], ['Health from the car', ['Good from ' + Batt.SOH.good + ' %.  Low under ' + Batt.SOH.low + ' %.']],

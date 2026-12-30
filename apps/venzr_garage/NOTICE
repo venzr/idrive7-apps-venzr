@@ -1,4 +1,4 @@
-The fault texts (dtc_db.pack, known_texts.js, ignored.js), and the ways of reading and clearing faults, service items and battery values this app is based on: from github.com/cauliflowermossgrape/idrive7-apps
+The fault texts (dtc_db.pack, known_texts.js, ignored.js), and the ways of reading and clearing faults, service items and battery values, and the warm-up estimate, this app is based on: from github.com/cauliflowermossgrape/idrive7-apps
 
 MIT License
 

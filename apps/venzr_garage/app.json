@@ -1,8 +1,8 @@
 {
   "id": "venzr_garage",
   "title": "Garage",
-  "description": "Fault scanner, 12 V battery health and your own service list in one app",
-  "version": "1.0.0",
+  "description": "Fault scanner, 12 V battery health, your own service list and warm-up in one app",
+  "version": "1.1.0",
   "vendor": "custom",
   "loggingId": "VZ02",
   "iconGlyph": "wrench",
@@ -50,12 +50,21 @@
       "statusEngineTemperature": "rs"
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
-      "_optional": "standing still, before faults are cleared",
-      "statusCarSpeed2": "rs"
+      "_optional": "the speed (drives, and standing still before faults are cleared), diesel or gasoline",
+      "statusCarSpeed2": "rs",
+      "statusVehiclePartType": "rs"
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "_optional": "the outside temperature on Home",
       "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "the engine's torque, for the cool-down after hard driving",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infrastructure.analytics.BasicDataSet": {
+      "_optional": "transmission oil temperature, when its control unit has none",
+      "basicDataSet": "s"
     }
   },
   "screens": [
@@ -99,6 +108,126 @@
           "Metric (km/h)"
         ]
       ]
+    },
+    {
+      "key": "warmOil",
+      "label": "Warm-Up: oil is ready at",
+      "type": "number",
+      "unit": "\u00b0C",
+      "unitBy": "speedUnit",
+      "units": {
+        "mph": {
+          "unit": "\u00b0F",
+          "mul": 1.8,
+          "add": 32
+        }
+      },
+      "default": 80,
+      "steps": [
+        60,
+        65,
+        70,
+        75,
+        80,
+        85,
+        90,
+        95
+      ]
+    },
+    {
+      "key": "warmTrans",
+      "label": "Warm-Up: transmission oil is ready at",
+      "type": "number",
+      "unit": "\u00b0C",
+      "unitBy": "speedUnit",
+      "units": {
+        "mph": {
+          "unit": "\u00b0F",
+          "mul": 1.8,
+          "add": 32
+        }
+      },
+      "default": 60,
+      "steps": [
+        40,
+        50,
+        60,
+        70,
+        80
+      ]
+    },
+    {
+      "key": "coldLimit",
+      "label": "Warm-Up: rev limit when cold",
+      "type": "number",
+      "unit": "rpm",
+      "default": 0,
+      "labels": {
+        "0": "Auto"
+      },
+      "reset": 1,
+      "steps": [
+        0,
+        2000,
+        2500,
+        3000,
+        3500,
+        4000,
+        4500,
+        5000
+      ]
+    },
+    {
+      "key": "redline",
+      "label": "Warm-Up: redline",
+      "type": "number",
+      "unit": "rpm",
+      "default": 0,
+      "labels": {
+        "0": "Auto"
+      },
+      "reset": 1,
+      "steps": [
+        0,
+        4500,
+        5000,
+        5500,
+        6000,
+        6500,
+        6800,
+        7000,
+        7200,
+        7500,
+        7800,
+        8000,
+        8500
+      ]
+    },
+    {
+      "key": "engine",
+      "label": "Warm-Up: engine",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto (from the car)"
+        ],
+        [
+          "diesel",
+          "Diesel"
+        ],
+        [
+          "petrol",
+          "Gasoline"
+        ]
+      ]
+    },
+    {
+      "key": "cooldown",
+      "label": "Warm-Up: cool-down after hard driving",
+      "type": "bool",
+      "default": true
     }
   ]
 }

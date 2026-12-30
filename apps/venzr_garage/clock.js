@@ -25,4 +25,7 @@ function steady() {
     return last;
 }
 if (typeof process !== 'undefined' && typeof process.hrtime === 'function' && !real.steady) { steady.steady = true; Date.now = steady; }
+/** a moment, and the ms since it: asleep or not, and whichever way the car's clock was set meanwhile */
+Clock.moment = () => ({ even: Date.now(), clock: new Date().getTime() });
+Clock.since = (m) => Math.max(Date.now() - m.even, new Date().getTime() - m.clock);
 module.exports = Clock;

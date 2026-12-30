@@ -194,7 +194,7 @@ function chart(cv, t, x, y, w, h, g) {
     if (g.yUnit) cv.text(g.yUnit, px + 8, py + 16, 18, t.dim);
     (g.marks || []).forEach((m) => {
         cv.fillRect(px, Math.round(Y(m.y)), pw, 2, withAlpha(m.color || t.warn, 0.7));
-        if (m.label) cv.text(m.label, px + pw - 6, Y(m.y) + (m.below ? 19 : -7), 18, m.color || t.warn, { align: 'right' });
+        if (m.label) cv.text(m.label, px + pw - 6, Y(m.y) + (m.below ? 23 : -9), 21, m.color || t.warn, { align: 'right' });
     });
     let any = false;
     cv.clip(px, py - 4, pw, ph + 8);
@@ -251,4 +251,9 @@ function empty(cv, t, x, y, w, h, title, lines) {
 
 const { when, day, stamp } = require('./usdate');
 
-module.exports = Object.assign({}, G, { GO, X0, X1, TOP, GAP, tone, bottom, fit, put, backdrop, slant, slashes, glow, heading, card, panel, big, tile, status, onAsk, button, segment, toggle, chart, list, empty, when, day, stamp });
+/** A card of short texts: rows [[title, [lines]]] */
+function lines(cv, t, x, y, w, h, title, rows) {
+    card(cv, x, y, w, h); heading(cv, t, title, x + 24, y + 44, 30);
+    let ly = y + 90; rows.forEach(([head, l]) => { cv.text(head, x + 24, ly, 27, t.text, { font: 'bold' }); l.forEach((s) => { ly += 32; put(cv, s, x + 24, ly, 24, w - 48, t.dim); }); ly += 46; });
+}
+module.exports = Object.assign({}, G, { GO, X0, X1, TOP, GAP, tone, bottom, fit, put, backdrop, slant, slashes, glow, heading, card, panel, big, tile, status, onAsk, button, segment, toggle, chart, list, empty, lines, when, day, stamp });

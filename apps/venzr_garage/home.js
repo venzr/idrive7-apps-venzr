@@ -18,6 +18,7 @@ function todo(o) {
     if (v.key === 'bad' || v.key === 'watch' || v.key === 'charge') out.push({ text: 'battery: ' + v.word.toLowerCase(), bad: v.key === 'bad' });
     if (due) out.push({ text: due + (due === 1 ? ' service due' : ' services due'), bad: true });
     if (!due && soon) out.push({ text: soon + (soon === 1 ? ' service soon' : ' services soon') });
+    if (o.warm.now().key === 'hot') out.push({ text: 'too hot: drive gently', bad: true });
     if (o.car.cc.length) out.push({ text: o.car.cc.length + (o.car.cc.length === 1 ? ' car message' : ' car messages') });
     return out;
 }
@@ -63,9 +64,10 @@ function draw(cv, t, o, go) {
     if (cv.own) cv.target(x2, y2, w2, h2, () => go('battery'), 'tile-battery', 10);
 
     // the other tools
+    const N = o.warm.now(), wg = N.key === 'cold' && N.eta ? [String(N.eta > 60 ? '60+' : N.eta), N.eta === 1 ? 'minute to ready' : 'minutes to ready', t.text] : N.key === 'cool' && N.cool.left ? [String(N.cool.left), 's to cool down', t.warn] : N.key === 'off' || N.key === 'none' ? ['', N.key === 'off' ? 'engine off' : 'waiting for the car', t.dim] : [N.word, { ready: 'to drive hard', cold: 'still cold', hot: 'drive gently', cool: 'switch off any time' }[N.key], { ready: GO, hot: t.crit, cool: GO, cold: t.text }[N.key]];
     const next = service.next(), S = next ? service.left(next) : null, waits = !next && service.list().length > 0, tw = (X1 - X0 - 2 * GAP) / 3;
     [['service', 'Service', S ? S.big : waits ? 'No due date' : 'Set up', S ? (S.over ? next.kind.short + ', ' + S.unit : S.unit + ' to ' + next.kind.short) : waits ? (isNum(car.odo) ? '' : 'waiting for the mileage') : 'your own service list', S && next.s.state === 'due' ? t.crit : S && next.s.state === 'soon' ? t.warn : t.text, 'service'],
-        ['warm', 'Warm-Up', '', 'Coming next', t.dim], ['live', 'Live Data', '', 'Coming next', t.dim]].forEach(([id, name, v, u, vcol, to], i) => {
+        ['warm', 'Warm-Up', wg[0], wg[1], wg[2], 'warm'], ['live', 'Live Data', '', 'Coming next', t.dim]].forEach(([id, name, v, u, vcol, to], i) => {
         const q = X0 + i * (tw + GAP), r = Math.min(42, h3 * 0.34), tx = q + 2 * r + 34, mid = y3 + h3 / 2, k = to ? tone(id) : withAlpha(t.dim, 0.6);
         G.card(cv, q, y3, tw, h3, to ? 0.09 : 0.05, to ? k : undefined); badge(cv, id, q + r + 18, mid, r, k); cv.text(name, tx, mid - 6, 34, to ? t.text : t.dim, { font: 'bold' });
         const e = v ? cv.text(v, tx, mid + 34, 32, vcol, { font: /\d/.test(v) ? 'num' : 'bold' }) + 9 : 0; G.put(cv, u, tx + e, mid + 34, 23, q + tw - 18 - tx - e, t.dim);

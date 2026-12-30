@@ -21,8 +21,8 @@
 This repository is a fork of [cauliflowermossgrape/idrive7-apps](https://github.com/cauliflowermossgrape/idrive7-apps).
 It adds **Performance** (`apps/venzr_performance`), which puts four of that project's apps behind one tile: Drag Timer,
 Virtual Dyno, G-Force and Flex Fuel. They share one home screen, one look and one set of units, and
-there are new live engine pages and a data logger. There is a second app, **[Garage](#garage)**, for faults, the battery and
-services. All the original apps are still here too.
+there are new live engine pages and a data logger. There is a second app, **[Garage](#garage)**, for faults, the battery,
+services and warm-up. All the original apps are still here too.
 
 > **Use it at your own risk.** This is an unofficial hobby project, not affiliated with or endorsed by BMW AG. You are
 > changing your own head unit. Use it on a closed track or with the car parked, and keep your eyes on the road.
@@ -159,13 +159,13 @@ tune and a photo of the screen. For ethanol, a photo of the Sensor page helps mo
 
 <h1 align="center">Garage</h1>
 
-<h3 align="center">Fault scanner, 12 V battery health and your own service list, in the same look.</h3>
+<h3 align="center">Fault scanner, 12 V battery health, your own service list and warm-up, in the same look.</h3>
 
 <p align="center">
-  <img src="docs/media/garage/home.webp" alt="Garage home screen: what needs attention, faults, battery health and the next service" width="100%">
+  <img src="docs/media/garage/home.webp" alt="Garage home screen: what needs attention, faults, battery health, the next service and warm-up" width="100%">
 </p>
 
-Install it from the same source, see [Install](#install-performance). Warm-Up and Live Data are planned.
+Install it from the same source, see [Install](#install-performance). Live Data is planned.
 
 <table>
 <tr>
@@ -176,6 +176,10 @@ Install it from the same source, see [Install](#install-performance). Warm-Up an
 <td valign="top"><img src="docs/media/garage/service.webp" alt="Service list with miles left for each item" width="100%"><br><b>Service</b><br><sub>Your own list: what is due next, in miles or by date. The car's mileage is read by itself.</sub></td>
 <td valign="top"><img src="docs/media/garage/service-edit.webp" alt="Putting in an oil change: date, mileage and when to replace" width="100%"><br><b>Put in a service</b><br><sub>When it was done, at what mileage, and at what mileage or date it is due again.</sub></td>
 </tr>
+<tr>
+<td valign="top"><img src="docs/media/garage/warmup.webp" alt="Warm-Up: not ready yet, minutes left, temperatures and a rev limit" width="100%"><br><b>Warm-Up</b><br><sub>Ready to drive hard or not yet: oil, coolant and transmission temperatures, about how many minutes are left, and an rpm to stay under until then. After hard driving it counts down a cool-down.</sub></td>
+<td valign="top"><img src="docs/media/garage/drives.webp" alt="Drives: time, miles, top speed, oil temperatures and warm-up time of each drive" width="100%"><br><b>Drives</b><br><sub>Each drive is kept by itself: time, miles, top speed, oil at the start, hottest oil and how long it took to warm up. Revving too early and switching off without a cool-down are marked.</sub></td>
+</tr>
 </table>
 
 - **Clearing faults** erases the stored list, not the cause. It works with the ignition on and the car standing still. Some control units refuse
@@ -184,8 +188,11 @@ Install it from the same source, see [Install](#install-performance). Warm-Up an
 - **Service is your own list.** It doesn't reset the car's service reminders. Those are shown on their own page.
 - **The battery verdict is a guide**, made with general limits for 12 V batteries, not BMW's. A load test at a shop is the real answer. Health and charge
   need an engine computer that reports them (DME8FF). Others give the voltage only.
+- **Warm-Up is advice, not BMW's limit.** The minutes and the cool-down are estimates. The temperatures it counts as ready, and the redline, are in
+  Settings. The transmission temperature shows only on cars that give it.
 - **It doesn't keep the car awake.** Garage takes a few readings around each start and then stops. Once the car is locked it asks for nothing. With the
-  Battery page open and the engine running it reads every two seconds.
+  Battery page open and the engine running it reads every two seconds. Warm-Up uses what the car sends by itself, and asks only for the
+  transmission temperature, every five seconds while its page is open and the engine runs.
 
 The code is in [`apps/venzr_garage`](apps/venzr_garage), its licences in the [`NOTICE`](apps/venzr_garage/NOTICE).
 
@@ -409,7 +416,7 @@ the unit and kept across reboots.
 | App | What it does |
 |---|---|
 | **Performance** (this fork) | Drag Timer, Virtual Dyno, G-Force and Flex Fuel in one app, with live engine pages and a data logger. See [the top of this page](#performance). |
-| **Garage** (this fork) | Fault scanner, 12 V battery health and your own service list. See [Garage](#garage). |
+| **Garage** (this fork) | Fault scanner, 12 V battery health, your own service list and warm-up. See [Garage](#garage). |
 | **Redline** | <b>On the centre screen</b><ul><li>Live Cockpit tach: rev bar, rpm, gear, speed and 12 shift lights.</li><li>Shift point: the lights, gear and a SHIFT prompt turn red (optional strobe and screen flash).</li><li>Grades every hand upshift aimed at the shift point (EARLY / SPOT ON / LATE / LIMITER), with a shift log and accuracy stats.</li><li>Cold-engine guard: a lower shift point until the oil is warm; optionally a yellow shift band on the rev bar when warm.</li><li>Oil, coolant and intake air temperatures.</li><li>Diesel and petrol defaults, read from the car; any of them can be set by hand.</li></ul><b>On the windscreen HUD</b>, by <a href="https://github.com/biscotit">@biscotit</a> (experimental, needs <a href="https://github.com/robertnisipeanu/idrive-apps">cluster-render</a>)<ul><li>Shift lights timed to your reaction, the gear with D / S / M, downshift arrows (every gear you can drop, or the best one), shift grades and up to four readouts.</li><li>KNOCK when the engine pulls timing, and your launch time (0-100 km/h or 0-60 mph) against your best.</li><li>Nine layouts, including three after BMW M's own HUDs (F80 M3/M4, G80 M3/M4, E60 M5).</li><li>Colour schemes, shift-light styles and gear font, set up on the <i>HUD looks</i> page with a live preview.</li><li>One HUD for every mode, or a Sport HUD and a Comfort / Eco Pro HUD of its own (or none in Comfort).</li><li>While the phone rings, the tach gives way to BMW's call card and comes back 2 s after.</li></ul><b>It learns your car</b> (shown, frozen or reset on the <i>Learned</i> page)<ul><li>The real rev limit, from the limiter.</li><li>A shift point per gear, from the torque curve and gear ratios.</li><li>Your reaction time, so the lights flash early enough.</li><li>Shifts the gearbox makes in D / S aren't graded or learned from.</li></ul>Details in <a href="apps/redline/README.md">apps/redline/README.md</a>. |
 | **Virtual Dyno** | Do a full-throttle pull in one gear and get a power and torque curve, calculated from acceleration, car weight, air drag and rolling resistance. *Calculation*: as before 1.7 (the default: the acceleration sensor alone), or the 1.7 model, being tried on cars: the car's spinning parts (wheels and engine side, by the gear's ratio, so pulls in 2nd and 3rd agree), the road's slope (from the cruise just before the pull), and the acceleration sensor's shape anchored to the wheel speed over the whole pull (taking off the body's squat and the sensor's lag; the speed arrives only 10 times a second, too coarse for its own slope). Optionally corrected to standard air (SAE J1349 or DIN 70020, the pressure read from the engine computer while the Dyno screen shows); the engine computer's own torque gives the drivetrain loss it implies, to check yours against. `apps/dyno/physics.js` has the model; `kit/tools/test_dyno.js` checks it against a made-up car whose power is known, its signals timed as the car sends them. Settings for weight, body shape, drivetrain loss, hp/PS/kW and Nm/lb-ft/kgm. The rpm axis on Auto ends at 6000 for a diesel and 8000 for a petrol (*Engine* setting, as in Redline). Runs are saved; pin one as a baseline to see ± on every new pull (since 1.7 the first and last moments of a pull are left out in every mode, so a curve starts a little higher and ends a little lower than one saved before). Optional overlay of the engine computer's own torque reading. |
 | **Brake Test** | 100-0 and 200-0 km/h (or 60-0 and 100-0 mph): distance, time, peak deceleration and a deceleration trace. The start crossing is interpolated between samples, so results don't depend on the sample rate. Optionally, stops corrected to a flat road (the slope is read standing after the stop). A brake-fade chart compares your last stops and warns when distances grow. Bests plus full history. |
