@@ -6,8 +6,10 @@
  *   const feed = Feed.of(ctx)            the same one for every part of the app
  *   feed.need(id, fn)                    fn() before each round: { keys, mis, pace, then, idle }; null: no longer needed
  *       keys   values to read (livevalues.js);  mis: the misfires too;  pace: ms between two rounds
+ *       groups, line   for the logger: what is asked together, and called when the first group has just been read (livereader.js)
  *       then   called after each round;  idle: called instead while nothing can be read (car off, sample data)
  *   feed.raw(key)    the value now (°C, kPa, bar ...), or null;   feed.carNow()   the car's own signals
+ *   feed.speed()     { ms: how long a request takes, direct: the direct link's state, or null when it is off }
  *   feed.demo()      sample values are shown;   feed.says()   why nothing is read, or null
  * Without a need nothing is asked.
  */
@@ -16,7 +18,9 @@ const G = require('./look');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const TwinDme = require('./kit/twin_dme');
 const { LiveReader } = require('./livereader');
+const { Direct } = require('./direct');
 
+const GAP_MS = 25, DIRECT_GAP_MS = 10;       // between two requests
 const isNum = G.isNum, feeds = new WeakMap();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,7 +31,17 @@ function create(ctx) {
     link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
     const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
     const needs = new Map();
-    let running = false, wasOff = false;
+    let running = false, wasOff = false, logging = false;
+
+    // the engine unit's reads over the car's network instead, where that is quicker (direct.js); off unless switched on.
+    // What may be asked is checked before it gets there (kit/readonly-diag.js), and it is only used while something is read
+    const direct = new Direct({ log, allowed: () => needs.size > 0 && link.available && !link.parked, hold: () => logging, took: () => ({ ms: link.stats.ms, n: link.stats.timed }),
+        ask: (unit, bytes) => link.physical(unit, bytes[0], bytes.slice(1), 1500, (u) => (u[0] === 0x62 && u[1] === bytes[1] && u[2] === bytes[2]) || (u[0] === 0x7F && u[1] === bytes[0])) });
+    link.via = (unit, bytes, ms) => (unit === 0x12 ? direct.request(unit, bytes, ms) : undefined);
+    const directSync = () => (settings.get('directLink') === true ? direct.start() : direct.stop());
+    settings.onChange((k) => { if (k === 'directLink') directSync(); });
+    directSync();
+    const speed = () => ({ ms: reader.ms, direct: settings.get('directLink') === true ? direct.state : null });
 
     const demo = () => { const m = settings.get('demo'); return m === 'on' || (m !== 'off' && Date.now() - t0 > 6000 && !link.available); };
     /** The car's own signals; none (never the sample drive) until they come, unless the whole page is a sample. */
@@ -63,7 +77,11 @@ function create(ctx) {
                 }
                 if (wasOff) { wasOff = false; reader.wake(); }
                 const keys = now.reduce((a, n) => a.concat(n.q.keys), []);
-                reader.want(keys.filter((k, i) => keys.indexOf(k) === i), now.some((n) => n.q.mis));
+                const lead = now.find((n) => n.q.groups);
+                logging = now.some((n) => n.q.logging);
+                link.gapMs = direct.ready ? DIRECT_GAP_MS : GAP_MS;
+                reader.onLine = () => tell('line');
+                reader.want(keys.filter((k, i) => keys.indexOf(k) === i), now.some((n) => n.q.mis), lead && lead.q.groups);
                 const sent = link.stats.sent;
                 await reader.round();
                 tell('then');
@@ -77,9 +95,10 @@ function create(ctx) {
     function need(id, fn) {
         if (!fn) { needs.delete(id); if (!needs.size) reader.want([], false); return; }
         needs.set(id, fn);
+        direct.kick();
         run();
     }
-    return { link, reader, need, raw, carNow, demo, says };
+    return { link, reader, need, speed, raw, carNow, demo, says };
 }
 
 function SAMPLE(k, g, wave) {

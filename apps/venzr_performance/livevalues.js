@@ -28,8 +28,9 @@ const READ = {
     ambient: { c: [{ b: 0x4201, t: 'u16', k: 0.00390625 }].concat(both(0x33, { t: 'u8', k: 1 })), min: 50, max: 115, slow: true },
     charge: { c: [{ b: 0x4205, t: 'u16', k: 0.0078125 }, { f: 0xF470, t: 'u16', at: 3, k: 0.03125 }, { f: 0xF487, t: 'u16', at: 1, k: 0.03125 }, { p: 0x70, t: 'u16', at: 3, k: 0.03125 }].concat(both(0x0B, { t: 'u8', k: 1 })), min: 10, max: 500 },
     chargeTarget: { c: [{ b: 0x4AB0, t: 'u16', k: 0.00390625 }, { f: 0xF470, t: 'u16', at: 1, k: 0.03125 }, { p: 0x70, t: 'u16', at: 1, k: 0.03125 }], min: 20, max: 500 },
-    rail: { c: [{ b: 0x58EF, t: 'u16', k: 0.005 }].concat(both(0x23, { t: 'u16', k: 0.1 }), [{ f: 0xF459, t: 'u16', k: 0.1, o: -1 }]), min: 0, max: 600 },
-    railTarget: { c: [{ b: 0x5837, t: 'u16', k: 0.005 }], min: 0, max: 600 },
+    rail: { c: [{ b: 0x58EF, t: 'u16', k: 0.005 }, { b: 0x5658, t: 'u16', k: 0.02 }].concat(both(0x23, { t: 'u16', k: 0.1 }), [{ f: 0xF459, t: 'u16', k: 0.1, o: -1 }]), min: 0, max: 600 },
+    // (5837: engines up to 250 bar; 56C1: its newer form, for the 350 bar ones)
+    railTarget: { c: [{ b: 0x5837, t: 'u16', k: 0.005 }, { b: 0x56C1, t: 'u16', k: 0.02 }], min: 0, max: 600 },
     low: { c: [{ b: 0x58F3, t: 'u16', k: 0.001 }].concat(both(0x0A, { t: 'u8', k: 0.03 }), both(0x22, { t: 'u16', k: 0.00079 })), min: 0.3, max: 15 },
     timing: { c: [{ b: 0x59FA, t: 's8', k: 0.75 }].concat(both(0x0E, { t: 'u8', k: 0.5, o: -64 })), min: -64, max: 64 },
     retard: { c: [{ b: 0x554C, t: 's8', k: 0.375 }], min: -40, max: 40 },
@@ -73,4 +74,4 @@ function value(q, r, data) {
     return v >= r.min && v <= r.max ? v : null;
 }
 
-module.exports = { READ, TYPES, known, value };
+module.exports = { READ, TYPES, LEN, known, value };

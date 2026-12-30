@@ -82,8 +82,15 @@ To update later, refresh the source and update Performance in the Store. Updatin
   stays under *Saved logs*, to copy to a USB stick (folder `Performance logs`).
 - **Your log stays with you.** It is in the code itself. The page it opens ([`docs/log`](docs/log)) puts the file back
   together on your phone and doesn't send it anywhere.
-- With everything on it writes about 5 to 7 lines a second. Fewer values are read more often. It logs each cylinder's timing and
-  the average knock retard, but not each cylinder's timing correction.
+- **How fast it logs depends on the car**, and the screen shows it. In the first car it was tried in, each request takes about half
+  a second. In a simulated car as slow as that one, it writes about 1.3 lines a second with everything on and about 2 with eight
+  values or fewer. That's enough to watch trends, but slow for judging a full pull.
+- Boost, throttle, timing, knock retard, lambda and fuel pressure in a line are from the same moment. In a slow car the other values,
+  such as each cylinder's timing, can be about 3 seconds older.
+- **Direct engine link (beta)**, in the Logger's settings, asks the engine computer over the car's own network instead. It is off until
+  you turn it on, only reads, and goes back to the usual way if it isn't quicker or stops answering. It wrote about 12 lines a second
+  in the simulated car and **hasn't been tried in a real one yet**. Try it parked with the engine idling first.
+- It logs each cylinder's timing and the average knock retard, but not each cylinder's timing correction.
 - Logging goes on while you use the other pages. It stops by itself when the car is off, or after an hour.
 
 <sub>The page is hosted with GitHub Pages from this repository's <code>docs</code> folder. In a fork, turn it on under
@@ -108,7 +115,7 @@ files and never changes them. The code is in [`kit/history-import`](kit/history-
 
 - **Reading only.** Performance never writes to a control unit. The Live and Ethanol pages stop asking the engine computer when
   you leave them. The home screen reads the intake air, ethanol content and fuel level while it shows, and the Logger reads while it records.
-  All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
+  With the engine off, the home screen asks the engine computer for nothing. All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
 - **Engine support.** Knock and per-cylinder timing are read only from the DME8FF engine computers (G-series B48, B58, S58 and
   some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
   doesn't answer is left out and listed at the bottom of the page.

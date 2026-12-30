@@ -3,7 +3,11 @@
  * livereader.js - reads the Live pages' values (livevalues.js) over the read-only link, only those the page shown needs.
  *
  *   const r = new LiveReader(link, { twin, log, now })
- *   r.want(keys, misfires)   what the page shows; [] = nothing is asked
+ *   r.want(keys, misfires, groups)   what the page shows; [] = nothing is asked. groups (the logger): the keys as lists of up
+ *                            to 8, each asked in one request, so its values are from one moment. The first is the one that
+ *                            counts: read in every round, last, and then onLine() is called. The others: all in every
+ *                            round where the unit answers quickly, else one of them every other round
+ *   r.ms                     how long a request takes, about (null: not known yet)
  *   await r.round()          one round: what isn't known yet asked one at a time, the rest up to 8 in a request
  *   r.get(key)               the value, or null (not read, or too old)
  *   r.state(key)             'ok', 'asking' or 'none' (this car doesn't give it)
@@ -12,10 +16,11 @@
 const { split } = require('./kit/sgbd');
 const { DidReader } = require('./kit/dids');
 const TwinDme = require('./kit/twin_dme');
-const { READ, TYPES, known, value } = require('./livevalues');
+const { READ, TYPES, LEN, known, value } = require('./livevalues');
 
 const DME = 0x12, BATCH = 8;
-const SLOW_MS = 2000, AGAIN_MS = 30000, MIS_MS = 4000, MIS_AGAIN_MS = 60000, OLD_MS = 6000, WAKE_MS = 20000, QUIET_MS = 4000;
+const SLOW_MS = 2000, AGAIN_MS = 30000, AGAIN_LOG_MS = 600000, MIS_MS = 4000, MIS_AGAIN_MS = 60000, OLD_MS = 6000, WAKE_MS = 20000, QUIET_MS = 4000;
+const SLOW_LINK_MS = 6000, SLOW_OLD_MS = 15000, QUICK_MS = 250;      // slow values over a slow link; a round with all groups takes at most this
 
 class LiveReader {
     constructor(link, opts) {
@@ -26,13 +31,14 @@ class LiveReader {
         this.index = undefined;             // the engine unit's type is asked first (undefined: not yet)
         this.type = null; this.gen = 0;
         this.heardAt = this.now();          // the last time the engine unit answered (or a page began to ask)
+        this.groups = null; this.turn = 0; this.at = 0; this.ms = null; this.onLine = null;
         this.missedAt = 0; this.lost = false; // the last time it didn't, since then
     }
 
-    want(keys, misfires) {
-        const now = keys.join() + (misfires ? '+m' : '');
+    want(keys, misfires, groups) {
+        const now = keys.join() + (misfires ? '+m' : '') + (groups ? '|' + groups.join('|') : '');
         if (now === this.wanted) return;
-        this.wanted = now; this.keys = keys.slice(); this.wantMis = !!misfires;
+        this.wanted = now; this.keys = keys.slice(); this.wantMis = !!misfires; this.groups = groups || null;
         this.gen++; this.link.cancel();
         if (this.idle && now) { this.heardAt = this.now(); this.missedAt = 0; }
         this.idle = !now;
@@ -56,7 +62,7 @@ class LiveReader {
     wake() { this.woken = this.now(); this.link.wake(); this._afresh(); }
     /** Asked, and nothing answered for a while. */
     quiet() { return this.missedAt > 0 && this.missedAt - this.heardAt > QUIET_MS; }
-    get(key) { const c = this.ch[key]; return c && c.v !== null && this.now() - c.at < OLD_MS + (c.r.slow ? SLOW_MS : 0) ? c.v : null; }
+    get(key) { const c = this.ch[key]; return c && c.v !== null && this.now() - c.at < (c.r.slow && this.groups && this.ms > 150 ? SLOW_OLD_MS : OLD_MS) ? c.v : null; }
     state(key) { const c = this.ch[key]; return c ? c.state : 'asking'; }
 
     /** Which engine unit: BMW's own identifiers are only asked where they are known. No answer yet: asked again next time. */
@@ -73,7 +79,7 @@ class LiveReader {
 
     _took(c, q, data) {
         const v = value(q, c.r, data);
-        c.next = this.now() + (c.r.slow ? SLOW_MS : 0);
+        c.next = this.now() + (!c.r.slow ? 0 : this.groups && this.ms > 150 ? SLOW_LINK_MS : SLOW_MS);
         if (v === null) return false;
         c.v = v; c.at = this.now(); c.state = 'ok'; c.misses = 0;
         return true;
@@ -82,7 +88,9 @@ class LiveReader {
     _next(c) {
         c.misses = 0; c.i++;
         if (c.i < c.list.length) { c.state = 'asking'; return; }
-        c.i = 0; c.state = 'none'; c.next = this.now() + AGAIN_MS;
+        c.i = 0; c.state = 'none';
+        // (over a slow link each try would leave a hole in the log, so one this car never gave is left alone for long)
+        c.next = this.now() + (this.groups && this.ms > 150 && c.v === null ? AGAIN_LOG_MS : AGAIN_MS);
     }
     _missed(c, refused) {
         c.misses++;
@@ -91,26 +99,72 @@ class LiveReader {
     }
 
     async _one(c) {
-        const q = c.list[c.i], ecu = q.ecu || DME, obd = q.p !== undefined, did = q.b === undefined ? q.f : q.b;
+        const t0 = this.now(), q = c.list[c.i], ecu = q.ecu || DME, obd = q.p !== undefined, did = q.b === undefined ? q.f : q.b;
         const u = obd ? await this.link.physical(ecu, 0x01, [q.p], 1000, (x) => (x[0] === 0x41 && x[1] === q.p) || (x[0] === 0x7F && x[1] === 0x01)) : await this.link.read(ecu, did, 1000);
         if (u === undefined) return;                                    // the page was left
         if (!u) { this._silence(); this._missed(c, false); return; }
-        this._heard();
+        this._heard(); this._timed(t0);
         if (u[0] === 0x7F) { if (u[2] !== 0x21 && u[2] !== 0x78) this._missed(c, true); return; }
         const data = Array.prototype.slice.call(u, obd ? 2 : 3);
         if (!obd) this.lens[did] = data.length;
         if (!this._took(c, q, data)) this._missed(c, true);
     }
 
+    _timed(t0) { const d = this.now() - t0; this.ms = this.ms === null ? d : this.ms * 0.75 + d * 0.25; }
+    /** How long a value's data is: seen, or for BMW's own identifiers known from its type. */
+    _len(q, did) { return this.lens[did] !== undefined ? this.lens[did] : q.b !== undefined ? LEN[q.t] : undefined; }
+    /** Can it be asked together with others? */
+    _joins(c) {
+        const q = c.list[c.i], did = q.b === undefined ? q.f : q.b;
+        return did !== undefined && !q.ecu && !this.alone[did] && this._len(q, did) !== undefined && (c.state === 'ok' || q.b !== undefined);
+    }
+
     async _many(list) {
-        const dids = list.map((c) => { const q = c.list[c.i]; return q.b === undefined ? q.f : q.b; });
+        const qs = list.map((c) => c.list[c.i]), dids = qs.map((q) => (q.b === undefined ? q.f : q.b)), lens = {};
         const uniq = dids.filter((d, i) => dids.indexOf(d) === i);
-        const u = await this.link.readMany(DME, uniq, 1000);
+        dids.forEach((d, i) => { lens[d] = this._len(qs[i], d); });
+        const t0 = this.now(), u = await this.link.readMany(DME, uniq, 1000);
         if (u === undefined) return;
-        if (u) this._heard(); else this._silence();
-        const got = u && u[0] === 0x62 ? split(u, this.lens) : null;
-        if (!got) { if (u) uniq.forEach((d) => { this.alone[d] = true; }); else list.forEach((c) => this._missed(c, false)); return; }       // (not this way on this unit: one at a time)
-        list.forEach((c, i) => { const r = got[dids[i]]; if (!r || !this._took(c, c.list[c.i], r.slice(3))) this._missed(c, true); });
+        if (!u) { this._silence(); list.forEach((c) => this._missed(c, false)); return; }
+        this._heard(); this._timed(t0);
+        if (u[0] === 0x7F && (u[2] === 0x21 || u[2] === 0x78)) return;       // busy: the next round
+        const got = u[0] === 0x62 ? split(u, lens) : null;
+        if (!got) {
+            // not this way: the ones never seen alone are, first; when all were, this unit doesn't take several at once
+            const fresh = uniq.filter((d) => this.lens[d] === undefined);
+            (fresh.length ? fresh : uniq).forEach((d) => { this.alone[d] = true; });
+            return;
+        }
+        list.forEach((c, i) => {
+            const r = got[dids[i]];
+            if (r) this.lens[dids[i]] = r.length - 3;
+            if (!r || !this._took(c, qs[i], r.slice(3))) this._missed(c, true);
+        });
+    }
+
+    /** One round for the logger: the other groups' turn, then the first group, all in one request, and its line. */
+    async _paced(left) {
+        const now = this.now(), chan = (k) => this._ch(k);
+        const due = (g) => g.map(chan).filter((c) => (c.list.length ? now >= c.next : (c.state = 'none') && false)).map((c) => { if (c.state === 'none') c.state = 'asking'; return c; });
+        const in1 = {}; this.groups.forEach((g) => g.forEach((k) => { in1[k] = true; }));
+        const more = this.keys.filter((k) => !in1[k]), groups = this.groups.slice();
+        for (let i = 0; i < more.length; i += BATCH) groups.push(more.slice(i, i + BATCH));      // (a page that shows values as well)
+        const ask = async (g) => {
+            const cs = due(g), many = cs.filter((c) => this._joins(c)), one = cs.filter((c) => many.indexOf(c) < 0);
+            for (let i = 0; i < many.length && !left(); i += BATCH) await this._many(many.slice(i, i + BATCH));
+            for (const c of one) { if (left()) return; await this._one(c); }
+        };
+        const others = groups.slice(1).filter((g) => due(g).length), all = this.ms === null || this.ms * (others.length + 1) <= QUICK_MS || others.some((g) => g.some((k) => chan(k).state === 'asking'));
+        this.turn++;
+        if (all) for (const g of others) { if (left()) return; await ask(g); } else if (others.length && this.turn % 2) {
+            // the one that waited longest
+            const age = (g) => Math.min.apply(null, due(g).map((c) => c.at));
+            await ask(others.reduce((a, g) => (age(g) < age(a) ? g : a)));
+        }
+        if (left()) return;
+        const missed = this.missedAt;
+        await ask(groups[0]);
+        if (!left() && this.missedAt === missed && this.onLine) this.onLine();
     }
 
     /** One round for the page shown. */
@@ -120,12 +174,16 @@ class LiveReader {
         if (this.link.silent(DME) && this.now() - this.woken > WAKE_MS) { this.woken = this.now(); this.link.wake(); }
         await this._type();
         if (left()) return;
+        if (this.groups) {
+            await this._paced(left);
+            if (this.wantMis && !left() && this.now() >= this.mis.next) await this._misfires(left);
+            return;
+        }
         const now = this.now(), due = this.keys.map((k) => this._ch(k)).filter((c) => c.list.length ? now >= c.next : (c.state = 'none') && false);
         const many = [], one = [];
         due.forEach((c) => {
-            const q = c.list[c.i], did = q.b === undefined ? q.f : q.b;
             if (c.state === 'none') c.state = 'asking';
-            if (c.state === 'ok' && did !== undefined && !q.ecu && this.lens[did] !== undefined && !this.alone[did]) many.push(c); else one.push(c);
+            if (this._joins(c)) many.push(c); else one.push(c);
         });
         for (let i = 0; i < many.length && !left(); i += BATCH) await this._many(many.slice(i, i + BATCH));
         for (const c of one) { if (left()) return; await this._one(c); }

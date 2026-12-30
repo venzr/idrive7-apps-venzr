@@ -301,7 +301,7 @@ module.exports = {
             if (link.silent(DME) && Date.now() - wokeAt > 30000) { wokeAt = Date.now(); link.wake(DME); }
             try {
                 // (during a pull the link is Pull Guard's)
-                if (!demo() && !guard.active) {
+                if (!demo() && !guard.active && (shown || !ctx.menuQuiet())) {
                     await reader.poll();
                     // between looks: the finder's candidates read again (live ones show themselves)
                     // the Find page shows every candidate's value now, also once one is found

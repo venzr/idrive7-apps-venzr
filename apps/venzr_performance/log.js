@@ -6,6 +6,8 @@
  *   Saved logs    show its QR code, copy one to a USB stick, delete it (logbook.js)
  *   What to log   sixteen switches; fewer values are read more often
  *
+ * A line is written when the values that matter most (FIRST) have just come in one reply, so that they are from one
+ * moment; the others are read in between and stay in the lines until the next time (groups(), livereader.js).
  * It goes on while another page is on screen, and stops by itself once the car is off, the engine unit stops answering
  * for half a minute, or after an hour. Reading only (feed.js). Column names as MHD's logs on datazap.me have them.
  */
@@ -14,12 +16,17 @@ const path = require('path');
 const { execFile } = require('child_process');
 const G = require('./look');
 const Feed = require('./feed');
+const { READ } = require('./livevalues');
 const { withAlpha } = require('./kit/canvas');
 const { Logbook } = require('./logbook');
 const Codes = require('./logqr');
 
 const isNum = G.isNum, MPH = 1.609344, PSI = 14.5038, REC = '#e7222e';
-const CODE_MS = 1000, QUIET_MS = 30000, SETTLE_MS = 3000, PACE_MS = 5, CELLS = 25;
+const CODE_MS = 1000, QUIET_MS = 30000, SETTLE_MS = 5000, PACE_MS = 5, CELLS = 30, REC_FRAME_MS = 250;
+const GOOD = 5, POOR = 3;               // lines a second: enough for a pull, too few for one
+// read in every line, in one request (8 fit); then what fills the places left, most important first
+const FIRST = ['charge', 'chargeTarget', 'throttle', 'timing', 'retard', 'lambda', 'rail', 'low'];
+const FILL = ['pedal', 'lambdaTarget', 'railTarget', 'knock', 'wgDuty', 'wgPos', 'load', 'torque', 'airflow', 'trimShort'], ONE = 8;
 const TABS = ['Record', 'Saved logs', 'What to log'];
 
 /* one column: name, what it needs from the engine unit (keys), of(us, get, car): the number written; u: unit, d: decimals */
@@ -31,19 +38,19 @@ const press = (name, k) => col(name, [k], (us) => (us ? 'PSI' : 'bar'), (us) => 
 const boost = (name, k) => col(name, [k, 'ambient'], (us) => (us ? 'PSI' : 'bar'), 2, (us, get) => { const v = get(k), a = get('ambient'); return isNum(v) && isNum(a) ? (v - a) / 100 * (us ? PSI : 1) : null; });
 const afr = (name, k) => col(name, [k], () => 'AFR', 2, (us, get) => { const v = get(k); return isNum(v) ? Math.min(v, 2) * 14.7 : null; });
 
-const RPM = col('RPM', ['rpm'], () => 'rpm', 0, (us, get, car) => { const v = get('rpm'); return isNum(v) ? v : car.rpm; });
+const RPM = col('RPM', ['rpm'], () => 'rpm', 0, (us, get, car) => (isNum(car.rpm) ? car.rpm : get('rpm')));      // (the car sends it by itself, many times a second)
 /* the switches: title, a note, on at first (what a tuner asks for), columns */
 const GROUPS = [
     { id: 'speed', name: 'Speed and gear', on: true, cols: [col('Speed', [], (us) => (us ? 'mph' : 'km/h'), 1, (us, get, car) => (isNum(car.speed) ? car.speed / (us ? MPH : 1) : null)), col('Gear', [], () => '-', 0, (us, get, car) => (isNum(car.gear) ? Math.max(0, car.gear) : null))] },
     { id: 'pedal', name: 'Pedal and throttle', on: true, cols: [plain('Accel Ped. Pos.', 'pedal', '%', 1), plain('Throttle Position', 'throttle', '%', 1)] },
     { id: 'boost', name: 'Boost', note: 'and its target', on: true, cols: [boost('Boost', 'charge'), boost('Boost target', 'chargeTarget')] },
     { id: 'wastegate', name: 'Wastegate', note: 'position, duty', on: true, cols: [plain('WGDC', 'wgDuty', '%', 1), plain('Wastegate position', 'wgPos', '%', 0)] },
-    { id: 'timing', name: 'Timing', note: 'each cylinder', on: true, cols: [1, 2, 3, 4, 5, 6].map((n) => plain('Timing Cyl. ' + n, 'ign' + n, '*', 1)).concat(Object.assign(plain('Timing', 'timing', '*', 1), { without: 'ign1' })) },
+    { id: 'timing', name: 'Timing', note: 'each cylinder', on: true, cols: [1, 2, 3, 4, 5, 6].map((n) => plain('Timing Cyl. ' + n, 'ign' + n, '*', 1)).concat(plain('Timing', 'timing', '*', 1)) },
     { id: 'knock', name: 'Knock', note: 'retard, detected', on: true, cols: [plain('Knock retard', 'retard', '*', 2), plain('Knock detected', 'knock', '-', 0)] },
     { id: 'lambda', name: 'Air/fuel (AFR)', note: 'and its target', on: true, cols: [afr('Lambda bank 1', 'lambda'), afr('Lambda target', 'lambdaTarget')] },
     { id: 'rail', name: 'Fuel, high pressure', note: 'and its target', on: true, cols: [press('Rail pressure', 'rail'), press('Rail pressure req.', 'railTarget')] },
     { id: 'low', name: 'Fuel, low pressure', on: true, cols: [press('Fuel low pressure sensor', 'low')] },
-    { id: 'iat', name: 'Intake temps', note: 'IAT, charge air', on: true, cols: [temp('IAT', 'iat'), temp('Charge air temp.', 'chargeAir')] },
+    { id: 'iat', name: 'Intake temps', note: 'IAT, charge air', on: true, cols: [temp('IAT', 'iat'), temp('Charge air before throttle', 'chargeAir')] },
     { id: 'ethanol', name: 'Ethanol', on: true, cols: [Object.assign(plain('Ethanol content', 'e', '%', 0), { keys: [] })] },
     { id: 'air', name: 'Air flow and load', on: false, cols: [plain('Load act.', 'load', '%', 0), col('MAF', ['airflow'], () => 'g/s', 1, (us, get) => { const v = get('airflow'); return isNum(v) ? v / 3.6 : null; })] },
     { id: 'torque', name: 'Engine torque', on: false, cols: [col('Torque act. clutch', ['torque'], (us) => (us ? 'lb-ft' : 'Nm'), 0, (us, get) => { const v = get('torque'); return isNum(v) && us ? v * 0.73756 : v; })] },
@@ -58,7 +65,7 @@ module.exports = {
     async start(ctx) {
         const { ui, settings, log } = ctx;
         const us = () => settings.get('speedUnit') === 'mph';
-        const { link, reader, need, raw, carNow, demo, says } = Feed.of(ctx);
+        const { link, reader, need, speed, raw, carNow, demo, says } = Feed.of(ctx);
         const book = new Logbook({ dir: path.join(ctx.dataDir, 'logs'), log,
             space: (cb) => execFile('df', ['-kP', ctx.dataDir], { timeout: 5000 }, (e, out) => { const m = e ? null : /\s(\d+)\s+\d+%\s/.exec(String(out).split('\n')[1] || ''); cb(m ? Number(m[1]) / 1024 : null); }) });
 
@@ -75,11 +82,28 @@ module.exports = {
         const none = (k) => !demo() && reader.state(k) === 'none';
         /** The columns chosen; the ones this car doesn't give are left out once that is known. */
         const columns = () => [RPM].concat(GROUPS.reduce((a, g) => (on[g.id] ? a.concat(g.cols) : a), []))
-            .filter((c) => !(c !== RPM && c.keys.some(none)) && !(c.without && !none(c.without) && (demo() || reader.state(c.without) === 'ok')));
+            .filter((c) => !(c !== RPM && c.keys.some(none)) && !(c.name === 'Ethanol content' && ethanol() === null));
         const keysOf = (cols) => cols.reduce((a, c) => a.concat(c.keys), []).filter((k, i, a) => a.indexOf(k) === i);
-        /** all that is chosen, so that what a car doesn't give is found out too (oil and coolant come from the car) */
-        const wanted = () => { const d = carNow(); return keysOf([RPM].concat(GROUPS.reduce((a, g) => (on[g.id] ? a.concat(g.cols) : a), []))).filter((k) => !((k === 'oil' || k === 'coolant') && isNum(d[k]))); };
-        const ethanol = () => { const f = ctx.peek('flex'); return f && isNum(f.value) && !(f.demo && !demo()) ? f.value : null; };
+        /** all that is chosen, so that what a car doesn't give is found out too (engine speed, oil and coolant come from the car) */
+        const wanted = () => { const d = carNow(); return keysOf([RPM].concat(GROUPS.reduce((a, g) => (on[g.id] ? a.concat(g.cols) : a), []))).filter((k) => !((k === 'oil' || k === 'coolant' || k === 'rpm') && isNum(d[k]))); };
+        /** What is asked together: [the ones in every line, others ...], up to 8 each; the cylinders stay together. */
+        function groups() {
+            const keys = wanted(), slow = keys.filter((k) => READ[k].slow), cyl = keys.filter((k) => /^ign/.test(k));
+            let quick = keys.filter((k) => !READ[k].slow);
+            if (quick.length <= ONE) return [quick].concat(slow.length ? [slow] : []);
+            const first = FIRST.concat(FILL).filter((k) => quick.indexOf(k) >= 0).slice(0, ONE);
+            quick = quick.filter((k) => first.indexOf(k) < 0 && cyl.indexOf(k) < 0);
+            const out = [first], rest = quick.concat(slow);
+            if (cyl.length) out.push(cyl.concat(rest.splice(0, Math.max(0, ONE - cyl.length))));
+            while (rest.length) out.push(rest.splice(0, ONE));
+            return out;
+        }
+        /** About how many lines a second that gives, or null (as livereader.js spreads the groups). */
+        function expected() {
+            const ms = speed().ms, g = groups(), n = g.filter((x) => x.some((k) => !READ[k].slow)).length;
+            return ms === null || demo() ? null : 1000 / (ms * n <= 250 ? ms * n + PACE_MS : ms * (n > 1 ? 1.5 : 1) + PACE_MS);
+        }
+        const ethanol = () => { const f = ctx.peek('flex'); return f && isNum(f.value) && !f.doubt && !(f.demo && !demo()) ? f.value : null; };      // (doubt: a 0 % that only means the car keeps it to itself)
         const get = (k) => (k === 'e' ? ethanol() : raw(k));
         const valueOf = (c, mi, d) => { const v = c.of(mi, get, d); return isNum(v) ? v : null; };
         const places = (c, mi) => (typeof c.d === 'function' ? c.d(mi) : c.d);
@@ -102,16 +126,25 @@ module.exports = {
             if (link.parked && !demo()) { finish('the car is off'); return; }
             if (quiet) { if (now - heardAt > QUIET_MS) finish('the engine computer stopped answering'); return; }
             heardAt = now;
-            const d = carNow();
+            if (demo()) line();
+        }
+        /** The values of one moment have just come: a line. */
+        function line() {
+            if (!book.on) return;
+            const now = Date.now(), d = carNow();
             book.row(rec.cols.map((c) => valueOf(c, rec.mi, d)));
             rate.push(now);
-            while (rate.length && now - rate[0] > 3000) rate.shift();
+            while (rate.length > 2 && now - rate[0] > 5000) rate.shift();
             if (!book.on) finish();
         }
-        function finish(why) { starting = 0; if (book.on) book.stop(why || ''); rec = null; sync(); }
-        const perSecond = () => (rate.length > 3 ? (rate.length - 1) / ((rate[rate.length - 1] - rate[0]) / 1000) : null);
+        function finish(why) {
+            starting = 0;
+            if (book.on) { const s = speed(); log.info('log speed: ' + Math.round(s.ms || 0) + ' ms a request' + (s.direct ? ', direct link: ' + s.direct : '')); book.stop(why || ''); }
+            rec = null; sync();
+        }
+        const perSecond = () => (rate.length > 2 ? (rate.length - 1) / ((rate[rate.length - 1] - rate[0]) / 1000) : null);
 
-        const ask = () => ({ keys: wanted(), pace: busy() ? PACE_MS : 150, then: step, idle: step });
+        const ask = () => ({ keys: wanted(), groups: groups(), logging: busy(), pace: busy() ? PACE_MS : 150, line, then: step, idle: step });
         function sync() { need('log', busy() || (shown && page !== 1) ? ask : null); }
         function toggle() {
             if (book.on) { const file = book.cur.file; finish(); showCode(file); } else if (starting) finish(); else { qr = null; book.message = ''; if (demo()) begin(); else starting = Date.now(); sync(); }
@@ -172,16 +205,21 @@ module.exports = {
             if (live && Date.now() % 1200 < 700) cv.circle(x + lw - 40, 82, 10, REC);
             const ms = live && book.cur.t0 !== null ? Date.now() - book.cur.t0 : qr ? qr.log.ms || 0 : 0;
             cv.text(clock(ms), x + 24, 200, 104, live || qr ? t.text : withAlpha(t.dim, 0.6), { font: 'num' });
-            const r = live ? perSecond() : null, cols = rec ? rec.cols : columns();
-            G.put(cv, live ? book.cur.rows + ' lines' + (r ? ',  ' + r.toFixed(0) + ' a second' : '') : qr ? qr.log.rows + ' lines' : cols.length + ' values chosen', x + 24, 244, 26, lw - 48, t.dim);
-            const note = live ? ['It goes on while you use', 'the other pages.'] : qr ? [G.when(qr.log.at, us())] : book.message ? null : why && !demo() ? null : ['Start it before your pull,', 'stop it after.'];
+            const r = live ? perSecond() : null, cols = rec ? rec.cols : columns(), likely = !live && !qr && !starting && !why ? expected() : null;
+            G.put(cv, live ? book.cur.rows + ' lines' + (r ? ',  ' + pace(r) + ' a second' : '') : qr ? qr.log.rows + ' lines' + (qr.log.ms ? ',  ' + pace((qr.log.rows - 1) / qr.log.ms * 1000) + ' a second' : '')
+                : cols.length + ' values' + (likely ? ',  about ' + pace(likely) + ' lines a second' : ' chosen'), x + 24, 244, 26, lw - 48, r || likely ? tint(t, r || likely) : t.dim);
+            const slow = (r || likely) && (r || likely) < POOR ? ['Slow for a full pull. Turn off', 'values you don\'t need' + (speed().direct === null ? ', or try' : '.')].concat(speed().direct === null ? ['the direct link in Settings.'] : []) : null;
+            const note = slow && !book.message ? slow : live ? ['It goes on while you use', 'the other pages.'] : qr ? [G.when(qr.log.at, us())] : book.message ? null : why && !demo() ? null : ['Start it before your pull,', 'stop it after.'];
             if (note) note.forEach((s, i) => cv.text(s, x + 24, 298 + i * 32, 24, t.dim));
             else lines(cv, book.message || why, lw - 48, 24).slice(0, 4).forEach((s, i) => cv.text(s, x + 24, 298 + i * 32, 24, t.warn));
             G.button(cv, t, x + 24, 48 + h - 100, lw - 48, 76, live ? 'Stop' : starting ? 'Cancel' : qr ? 'New log' : 'Start', toggle, { key: 'log-run', primary: true, color: live ? '#ffffff' : REC });
 
+            // (the direct link's state, while it is switched on)
+            const link2 = speed().direct;
+            if (link2 !== null && !qr) G.put(cv, link2 === 'on' ? 'Direct link on' : 'Direct link: ' + link2, x + 24, 48 + h - 118, 21, lw - 48, link2 === 'on' ? G.GO : t.dim);
             if (qr) { drawCode(cv, t, x + lw + 24, 48, G.X1 - x - lw - 24, h); return; }
             // every value as it goes into the file
-            const gx = x + lw + 12, n = 5, rows = 5, gap = 8, cw = (G.X1 - gx - (n - 1) * gap) / n, ch = (h - (rows - 1) * gap) / rows;
+            const gx = x + lw + 12, n = 5, rows = cols.length > 25 ? 6 : 5, gap = 8, cw = (G.X1 - gx - (n - 1) * gap) / n, ch = (h - (rows - 1) * gap) / rows;
             cols.slice(0, CELLS).forEach((c, i) => {
                 const cx = gx + (i % n) * (cw + gap), cy = 48 + Math.floor(i / n) * (ch + gap), v = valueOf(c, mi, d), k = places(c, mi);
                 G.card(cv, cx, cy, cw, ch);
@@ -190,6 +228,7 @@ module.exports = {
                 G.big(cv, t, cx + 14, cy + ch - 14, s, v === null ? '' : c.u(mi).replace('*', '°').replace(/^-$/, ''), 38, v === null ? withAlpha(t.dim, 0.6) : t.text);
             });
         }
+        const pace = (r) => (r < 9.5 ? r.toFixed(1) : r.toFixed(0)), tint = (t, r) => (r >= GOOD ? G.GO : r < POOR ? t.warn : t.dim);
         /** s in lines of w px */
         function lines(cv, s, w, size) {
             return String(s).split(' ').reduce((a, word) => {
@@ -209,7 +248,7 @@ module.exports = {
                 const l = all[i], top = (name) => { const c = l.cols.find((q) => q.name === name); return c && isNum(c.max) ? [c.max.toFixed(name === 'Boost' ? 1 : 0), c.u] : null; };
                 G.card(cv, 24, y, 1552, 82);
                 cv.text(G.when(l.at, us()), 48, y + 36, 25, t.text, { font: 'bold' });
-                cv.text(l.ms === null ? 'cut off when the app closed' : clock(l.ms) + ' min,  ' + l.rows + ' lines' + (l.demo ? ',  sample data' : ''), 48, y + 65, 21, l.demo ? t.warn : t.dim);
+                cv.text(l.ms === null ? 'cut off when the app closed' : clock(l.ms) + ' min,  ' + l.rows + ' lines' + (l.ms > 1000 ? ',  ' + pace((l.rows - 1) / l.ms * 1000) + ' a second' : '') + (l.demo ? ',  sample data' : ''), 48, y + 65, 21, l.demo ? t.warn : t.dim);
                 [['RPM', 400], ['Boost', 625], ['Speed', 835]].forEach(([name, x]) => { const v = top(name); if (!v) return; const end = G.big(cv, t, x, y + 56, v[0], v[1].toLowerCase(), 40); cv.text('max', end + 8, y + 56, 20, t.dim); });
                 if (!cv.own || !whole) return;
                 G.button(cv, t, 1036, y + 14, 160, 54, 'QR code', () => { showCode(l.file); return qr ? go(0) : render(); }, { key: 'qr-' + l.file, busy: busy() });
@@ -246,7 +285,8 @@ module.exports = {
         ctx.hideButton('BTN_ACTION');
         G.onAsk(() => { if (shown) render(); });
         // (a code stands still: drawn once a second)
-        ctx.loop('MAIN', 10, () => (qr && page === 0 && Date.now() - drawnAt < CODE_MS ? null : render()));
+        // (while a log is written the page is drawn less often: the time goes to the reading)
+        ctx.loop('MAIN', 10, () => (Date.now() - drawnAt < (qr && page === 0 ? CODE_MS : busy() ? REC_FRAME_MS : 0) ? null : render()));
         render().catch((e) => log.warn('log, first render: ' + e));
     },
 };

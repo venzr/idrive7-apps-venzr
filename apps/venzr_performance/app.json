@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -1171,6 +1171,15 @@
       ],
       "when": {
         "_mode": "flex"
+      }
+    },
+    {
+      "key": "directLink",
+      "label": "Direct engine link (beta): faster logging, over the car's network",
+      "type": "bool",
+      "default": false,
+      "when": {
+        "_mode": "log"
       }
     },
     {

@@ -12,6 +12,7 @@
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
 const mgu = require('./kit/mgu');
+const { watchCondition, CONDITIONS } = require('./kit/condition');
 const G = require('./kit/gauges');
 const Look = require('./look');
 const createMenu = require('./menu');
@@ -104,10 +105,22 @@ mgu.run({
             if (!barIsKits()) ALL_BUTTONS.forEach((b) => ui.visible(b, b === 'BTN_MENU' || used.indexOf(b) >= 0));
         }
 
+        // the engine off (the car's own state: not starting, not ready to drive; an automatic stop at a light is still
+        // ready): the menu asks the engine unit nothing. A car that doesn't say its state: as if it runs
+        let engineOff = false;
+        watchCondition(ctx.signals, log, (n) => {
+            const off = n !== undefined && n !== CONDITIONS.FAHREN && n !== CONDITIONS.FAHRBEREITSCHAFT_HERSTELLEN;
+            if (off === engineOff) return;
+            engineOff = off;
+            log.info('menu: engine ' + (off ? 'off: nothing asked of the engine unit' : 'on: its values again'));
+            syncGlance();
+        }, { strict: true });
+
         /** The menu is on screen (or not): parts that show a live value there read it only then. */
         function syncGlance() {
             const on = current === 'menu' && !!ui.isVisible('MAIN');
-            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance(on || (p.id === 'flex' && current === 'log' && !!ui.isVisible('MAIN'))); });      // (E% goes into the logs)
+            // (the engine off: flex keeps the fuel level, which the cluster sends by itself, and looks at engineOff too)
+            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance((on && !(engineOff && p.id === 'live')) || (p.id === 'flex' && current === 'log' && !!ui.isVisible('MAIN'))); });      // (E% goes into the logs)
         }
 
         let loop = null;
@@ -167,6 +180,7 @@ mgu.run({
                 onScroll: (fn) => { part.scroll = fn; },
                 hideButton: (b) => { part.hidden.add(b); if (on()) applyBar(); },
                 onGlance: (fn) => { part.glance = fn; },
+                menuQuiet: () => engineOff && current === 'menu',
                 share: (fn) => { part.share = fn; },
                 peek: (other) => (parts[other] && parts[other].share ? parts[other].share() : null),
                 settingsRow: (row) => { part.rows.push(row); },
