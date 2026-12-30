@@ -51,6 +51,7 @@ const BRANDS = ['Shell', 'BP', 'Esso', 'Exxon', 'Mobil', 'Chevron', 'Texaco', 'S
 const KINDS = { e85: 'E85', pump: 'pump fuel', mixed: 'both' };
 const NEAR_M = 150;                       // a fill-up this close to an earlier one: the same station
 const { distance } = require('./position');
+const Store = require('./store');
 
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -88,7 +89,7 @@ class StationLog {
         return this;
     }
     save() {
-        try { this.fs.writeFileSync(this.file, JSON.stringify({ v: 1, fills: this.fills, last: this.last, pick: this.pick })); } catch (e) {
+        try { Store.write(this.file, JSON.stringify({ v: 1, fills: this.fills, last: this.last, pick: this.pick }), this.fs); } catch (e) {
             if (this.log) this.log.warn('stations: ' + e.message);
         }
     }

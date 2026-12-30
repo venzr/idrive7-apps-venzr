@@ -33,6 +33,7 @@
  */
 const { MARKER, BLOCK_SIZE, baseOf } = require('./bm3_blocks');
 const { TYPES } = require('./ethanol');
+const Store = require('./store');
 
 const MARKER_SIZE = 0xFF;
 const PIECES = [0x40, 0x10, 0x04];          // read sizes tried, largest first (some DMEs refuse long reads)
@@ -91,7 +92,7 @@ class Bm3Finder {
         return this;
     }
 
-    save() { try { this.fs.writeFileSync(this.file, JSON.stringify(this.s)); } catch (e) { if (this.log) this.log.warn('bm3find: ' + e.message); } }
+    save() { try { Store.write(this.file, JSON.stringify(this.s), this.fs); } catch (e) { if (this.log) this.log.warn('bm3find: ' + e.message); } }
 
     /** n bytes from address, in the largest pieces the DME takes; throws with why. */
     async bytes(address, n) {

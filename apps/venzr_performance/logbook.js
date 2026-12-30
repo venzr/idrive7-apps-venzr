@@ -18,6 +18,8 @@
  */
 const fs = require('fs');
 const path = require('path');
+const Store = require('./store');
+const Clock = require('./clock');
 
 const MAX_MS = 60 * 60000, MAX_MB = 8, TOTAL_MB = 40, FREE_MB = 100;
 const FLUSH_MS = 1000, SPACE_MS = 15000;
@@ -67,15 +69,19 @@ class Logbook {
         if (!cols.length) return (this.message = 'Nothing to log: choose something first');
         if (this.free !== null && this.free < FREE_MB) return (this.message = 'Not started: the car\'s storage is nearly full');
         if (this.list().reduce((n, x) => n + x.size, 0) > TOTAL_MB * MB) return (this.message = 'Not started: delete a saved log first');
-        const at = this.now(), file = (demo ? 'demo-' : '') + stamp(at) + '.csv', head = ['Time'].concat(cols.map(title)).join(',') + '\n';
+        const at = this.now(), head = ['Time'].concat(cols.map(title)).join(',') + '\n';
+        let file = '';
         try {
             if (!fs.existsSync(this.dir)) fs.mkdirSync(this.dir);
+            // (one started in the same second as the last: named a second later)
+            let named = Clock.wall(at);
+            do { file = (demo ? 'demo-' : '') + stamp(named) + '.csv'; named += 1000; } while (fs.existsSync(path.join(this.dir, file)));
             fs.writeFileSync(path.join(this.dir, file), head, { flag: 'wx' });
         } catch (e) {
             this.log.warn('log: ' + e);
             return (this.message = 'Not started: the file cannot be written');
         }
-        this.cur = { file, at, t0: null, rows: 0, size: head.length, buf: '', flushT: at, spaceT: at,
+        this.cur = { file, at, jumps: Clock.jumps, t0: null, rows: 0, size: head.length, buf: '', flushT: at, spaceT: at,
             cols: cols.map((c) => ({ name: c.name, u: c.u || '', d: c.d || 0, min: null, max: null })) };
         this.log.info('log ' + file + ': started, ' + cols.length + ' values');
         return null;
@@ -85,6 +91,7 @@ class Logbook {
         const c = this.cur;
         if (!c || !values.some(isNum)) return;
         const t = this.now();
+        if (c.jumps !== Clock.jumps) { this.stop('the car\'s clock was changed'); return; }
         if (c.t0 === null) c.t0 = t;
         const ms = t - c.t0;
         if (ms < 0 || t < c.at) { this.stop('the clock was set back'); return; }
@@ -95,7 +102,7 @@ class Logbook {
             if (col.max === null || v > col.max) col.max = v;
             return fixed(v, col.d);
         }).join(',') + '\n';
-        c.rows++;
+        c.rows++; c.lastT = t;
         if (t - c.flushT >= FLUSH_MS) { c.flushT = t; this._write(c); }
         if (!this.cur) return;
         if (t - c.spaceT >= SPACE_MS) { c.spaceT = t; this._look(); }
@@ -120,8 +127,8 @@ class Logbook {
         this.cur = null; this._list = null;
         const t = this.now();
         this._write(c);
-        const info = { at: c.at, ms: c.t0 === null ? 0 : Math.max(0, t - c.t0), rows: c.rows, cols: c.cols };
-        try { fs.writeFileSync(path.join(this.dir, c.file.replace(/csv$/, 'json')), JSON.stringify(info)); } catch (e) { this.log.warn('log ' + c.file + ': ' + e); }
+        const info = { at: Clock.wall(c.at), ms: c.t0 === null ? 0 : Math.max(0, (c.jumps === Clock.jumps ? t : c.lastT || c.t0) - c.t0), rows: c.rows, cols: c.cols };
+        try { Store.write(path.join(this.dir, c.file.replace(/csv$/, 'json')), JSON.stringify(info)); } catch (e) { this.log.warn('log ' + c.file + ': ' + e); }
         this.message = why ? 'Stopped: ' + why : '';
         this.log.info('log ' + c.file + ': ' + c.rows + ' rows in ' + Math.round(info.ms / 1000) + ' s' + (why ? ', stopped: ' + why : ''));
         if (!c.rows) { this.remove(c.file); this.message = (why ? 'Stopped: ' + why + '. ' : '') + 'Nothing was read, so nothing was saved'; }
@@ -137,7 +144,7 @@ class Logbook {
             try { size = fs.statSync(path.join(this.dir, file)).size; } catch (e) { size = 0; }
             try { info = JSON.parse(fs.readFileSync(path.join(this.dir, file.replace(/csv$/, 'json')), 'utf8')); } catch (e) { info = null; }     // (the unit switched off while it ran)
             const good = info && Array.isArray(info.cols), m = /(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(file);
-            return { file, size, demo: /^demo-/.test(file), at: good ? info.at : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(), ms: good ? info.ms : null, rows: good ? info.rows : null, cols: good ? info.cols : [] };
+            return { file, size, demo: /^demo-/.test(file), at: good ? info.at : new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime(), ms: good ? info.ms : null, rows: good ? info.rows : null, cols: good ? info.cols.filter((c) => c && c.name) : [] };
         }));
     }
 

@@ -9,6 +9,7 @@
  * another is on screen (Flex Fuel reads the engine unit only on its own pages and, for E%, on the menu; Live, live.js,
  * a part of this app's own, only while its pages show; Logger, log.js, while it records).
  */
+require('./clock');                       // (first of all: a steady Date.now)
 const font = require('./font');            // (before anything is drawn)
 const usdate = require('./usdate');
 const mgu = require('./kit/mgu');
@@ -26,6 +27,7 @@ const PARTS = [
     { id: 'flex', name: 'Ethanol', action: 'Check sources again', mod: require('./flex') },
     { id: 'live', name: 'Live', action: 'Reset low, high', mod: require('./live') },
 ];
+const TIMED = ['draggy', 'dyno'];         // runs and pulls: kept with what they were made in (conditions.js)
 // settings two apps both have with different meanings: each keeps its own (app.json)
 const OWN_KEYS = { draggy: { flat: 'draggy_flat', air: 'draggy_air' }, dyno: { air: 'dyno_air' }, log: {}, gforce: {}, flex: {}, live: {} };
 // bar buttons each part uses (Menu and Settings are the host's / the kit's)
@@ -120,7 +122,7 @@ mgu.run({
         function syncGlance() {
             const on = current === 'menu' && !!ui.isVisible('MAIN');
             // (the engine off: flex keeps the fuel level, which the cluster sends by itself, and looks at engineOff too)
-            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance((on && !(engineOff && p.id === 'live')) || (p.id === 'flex' && current === 'log' && !!ui.isVisible('MAIN'))); });      // (E% goes into the logs)
+            PARTS.forEach((p) => { if (parts[p.id] && parts[p.id].glance) parts[p.id].glance((on && !(engineOff && p.id === 'live')) || (p.id === 'flex' && (current === 'log' || TIMED.indexOf(current) >= 0) && !!ui.isVisible('MAIN'))); });      // (E% goes into the logs and is kept with each run)
         }
 
         let loop = null;
@@ -180,7 +182,8 @@ mgu.run({
                 onScroll: (fn) => { part.scroll = fn; },
                 hideButton: (b) => { part.hidden.add(b); if (on()) applyBar(); },
                 onGlance: (fn) => { part.glance = fn; },
-                menuQuiet: () => engineOff && current === 'menu',
+                menuQuiet: () => engineOff && (current === 'menu' || TIMED.indexOf(current) >= 0),
+                engineOff: () => engineOff,
                 share: (fn) => { part.share = fn; },
                 peek: (other) => (parts[other] && parts[other].share ? parts[other].share() : null),
                 settingsRow: (row) => { part.rows.push(row); },

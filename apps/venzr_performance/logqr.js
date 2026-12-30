@@ -169,4 +169,4 @@ function pack(csv, at) {
 }
 const code = (p) => encode(PAGE, p.digits, p.version);
 
-module.exports = { pack, code, pulls, PAGE, TITLES, ROOM };
+module.exports = { pack, code, pulls, digitsOf, crc24, PAGE, TITLES, ROOM };

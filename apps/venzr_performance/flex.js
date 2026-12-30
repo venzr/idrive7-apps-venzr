@@ -358,7 +358,8 @@ module.exports = {
         ctx.share(() => {
             const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: vol(tk.l), unit: unit().name } : null;
             // doubt: not read for a minute, or every source says 0 % (a tune that keeps the sensor's reading to itself)
-            return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()), tank } : { value: null, tank };
+            return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()),
+                at: r.at, hand: !!r.manual, zero: !r.demo && !r.manual && zeroOnly(), tank } : { value: null, tank };
         });
         settings.onChange((k) => {
             if (k === 'source') reader.reprobe();

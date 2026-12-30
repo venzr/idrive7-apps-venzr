@@ -29,6 +29,7 @@
  * answers, and how fast. The limits below are starting points, not a tuner's numbers: a verdict says what to look at.
  * READ ONLY: 22 ReadDataByIdentifier, through kit/readonly-diag.js.
  */
+const Store = require('./store');
 const DIDS = {
     0x4205: { n: 'boost', t: 'u16', k: 0.078125 },            // charge pressure before the throttle, hPa (absolute)
     0x4AB0: { n: 'boostT', t: 'u16', k: 0.0390625 },          // its target, hPa
@@ -217,7 +218,7 @@ class PullGuard {
     }
     save() {
         if (!this.file) return;
-        try { this.fs.writeFileSync(this.file, JSON.stringify({ pulls: this.history, full: this.full })); } catch (e) { if (this.log) this.log.warn('pulls: ' + e.message); }
+        try { Store.write(this.file, JSON.stringify({ pulls: this.history, full: this.full }), this.fs); } catch (e) { if (this.log) this.log.warn('pulls: ' + e.message); }
     }
 
     /** the torque a pull starts at, now: START_FRAC of this band's full load (else of the highest seen), at least START_NM */

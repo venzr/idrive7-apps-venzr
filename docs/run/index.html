@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Your run from the car</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<style>
+/* A run scanned from the Performance app's QR code. Everything happens on this phone: the results are in the address after the #, which is never sent. */
+@font-face{font-family:Saira;font-weight:700;font-style:italic;src:url(saira-latin-700-italic.woff2) format("woff2")}
+@font-face{font-family:Saira;font-weight:500;font-style:normal;src:url(saira-latin-500-normal.woff2) format("woff2")}
+:root{color-scheme:dark;--ink:#f3f5f8;--dim:#a3abb8;--line:#2a303b;--red:#d61d29;--blue:#7fb8ff}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:#07090d;color:var(--ink);font:500 17px/1.5 Saira,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:30px;line-height:1.15;margin:22px 0 6px;font-weight:700;font-style:italic}p{margin:0 0 14px}.dim{color:var(--dim)}
+#pic{display:block;width:100%;height:auto;aspect-ratio:4/5;border-radius:14px;border:1px solid var(--line);margin-bottom:14px}
+.btn{display:block;width:100%;min-height:58px;border:0;border-radius:12px;background:var(--red);color:#fff;font:700 20px/1.2 Saira,system-ui,sans-serif;padding:15px;cursor:pointer;margin-bottom:10px}
+.btn.two{background:#1c222c;border:1px solid var(--line)}.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#note{color:var(--blue);min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+  <section id="none"><h1 id="title">Your run</h1><p id="sub" class="dim">Reading the code</p></section>
+  <section id="ready" hidden>
+    <img id="pic" alt="">
+    <button id="share" class="btn" type="button">Share the picture</button>
+    <button id="save" class="btn two" type="button">Save the picture</button>
+    <button id="link" class="btn two" type="button">Copy the link</button>
+    <p id="note" aria-live="polite"></p>
+  </section>
+  <p class="dim" style="font-size:15px">Your results are in the link itself. This page doesn't send them anywhere.</p>
+</main>
+<script src="card.js"></script>
+<script>
+{
+  const $ = (id) => document.getElementById(id), say = (h, s) => { $('title').textContent = h; $('sub').textContent = s; $('none').hidden = false; $('ready').hidden = true; };
+  let file = null, url = null;
+  async function show() {
+    const digits = location.hash.slice(1);
+    file = null; $('note').textContent = '';
+    if (!digits) { say('No run here yet', 'In the car, open Performance, pick a run or a pull, press Share and scan the code it shows.'); return; }
+    let c = null;
+    try { c = RunCard.card(RunCard.decode(digits)); } catch (e) { /* a code that isn't one */ }
+    if (!c) { say('That code didn\'t come through', 'Go a little closer, hold the phone still and scan it again.'); return; }
+    try { await Promise.all([document.fonts.load('italic 700 60px Saira'), document.fonts.load('500 30px Saira')]); } catch (e) { /* drawn in the phone's own font */ }
+    const cv = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 });
+    RunCard.draw(cv.getContext('2d'), c);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    if (location.hash.slice(1) !== digits) return;
+    file = new File([blob], c.name, { type: 'image/png' });
+    if (url) URL.revokeObjectURL(url);
+    $('pic').src = url = URL.createObjectURL(blob);
+    $('pic').alt = [c.title, c.when].concat(c.hero.concat(c.rows).map((h) => h.label + ' ' + h.value + ' ' + h.unit + (h.note ? ', ' + h.note : '')), c.cond.map((x) => x.join(' ')), c.notes).join('. ');
+    document.title = c.title;
+    $('share').hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+    $('save').classList.toggle('two', !$('share').hidden);
+    $('none').hidden = true; $('ready').hidden = false;
+  }
+  $('share').onclick = async () => { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') $('note').textContent = 'Sharing didn\'t work here. Save the picture instead.'; } };
+  $('save').onclick = () => { const a = Object.assign(document.createElement('a'), { href: url, download: file.name }); document.body.append(a); a.click(); a.remove(); $('note').textContent = 'Saved. You can also press and hold the picture.'; };
+  $('link').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('note').textContent = 'Link copied. Anyone who opens it sees this card.'; } catch (e) { $('note').textContent = 'Copy it from the address bar instead.'; } };
+  addEventListener('hashchange', show);
+  show();
+}
+</script>
+</body>
+</html>

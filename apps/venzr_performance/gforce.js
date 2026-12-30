@@ -28,6 +28,8 @@ const { t: translate } = require('./kit/i18n');
 const Car = require('./kit/car');
 const { Recorder, Triggers, RATE_MS } = require('./recorder');
 const BB = require('./bbview');
+const Store = require('./store');
+const Clock = require('./clock');
 
 const W = 1600, H = 520;
 const MPH = 1.609344;
@@ -118,7 +120,7 @@ module.exports = {
         readSaved();
         const demoRec = {};
         let saveTimer = null;
-        const saveNow = () => { clearTimeout(saveTimer); saveTimer = null; try { fs.writeFileSync(FILE, JSON.stringify(rec)); } catch (e) { log.warn('save: ' + e); } };
+        const saveNow = () => { clearTimeout(saveTimer); saveTimer = null; try { Store.write(FILE, JSON.stringify(rec)); } catch (e) { log.warn('save: ' + e); } };
         const saveSoon = () => { if (!saveTimer) saveTimer = setTimeout(saveNow, 5000); };
         // shutdown exits 200 ms after MainApp asks (kit mgu.js): a record still waiting for its 5 s goes now
         process.on('exit', () => { if (saveTimer) saveNow(); });
@@ -162,7 +164,7 @@ module.exports = {
             const R = d.demo ? demoRec : rec;
             let changed = false;
             [['acc', p.acc], ['brk', p.brk], ['left', p.left], ['right', p.right], ['comb', comb], ['vmax', S.vmax]].forEach(([k, v]) => {
-                if (v > ((R[k] && R[k].v) || 0) + 1e-3) { R[k] = { v, at: Date.now() }; changed = true; }
+                if (v > ((R[k] && R[k].v) || 0) + 1e-3) { R[k] = { v, at: Clock.wall(Date.now()) }; changed = true; }
             });
             if (changed && R === rec) saveSoon();
         }, () => { newSession(); smooth.length = 0; });

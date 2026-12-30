@@ -24,7 +24,10 @@
  *   Details:   each run's top speed, the height it climbed or dropped, and its upshifts (shifts.js: the gear signal,
  *              else the rpm), marked on the trace and listed in History.
  *
- * Pages: standing  /  rolling  /  best times  /  history (saved in data/draggy_runs.json)
+ *   Made in:   the intake air, ethanol, outside air and tune with each run (conditions.js)
+ *
+ * Pages: standing  /  rolling  /  best times  /  history (saved in data/draggy_runs.json; a run pressed: its details)  /
+ *        compare, two runs side by side (compare.js). A run or a comparison is shared as a QR code (sharecard.js).
  * Speed: Vehicle2.statusCarSpeed2 (centre-of-gravity speed, BMW scaling). Splits are interpolated between samples.
  * Wheelspin: an estimate for the first seconds after the launch (wheelspin.js), from the speed and CDS2's acceleration.
  */
@@ -34,7 +37,7 @@ const mgu = require('./kit/mgu');
 const { withAlpha } = require('./kit/canvas');
 const G = require('./look');
 const { qrLogSheet } = require('./kit/qrlog');
-const { RunTimer } = require('./kit/run_timer');
+const { LaunchTimer } = require('./launch_timer');
 const Demo = require('./demo');
 const { Wheelspin } = require('./wheelspin');
 const { RollTimer } = require('./roll_timer');
@@ -45,6 +48,12 @@ const Car = require('./kit/car');
 const { Diag } = require('./kit/diag');
 const { DidReader } = require('./kit/dids');
 const { t: tr } = require('./kit/i18n');
+const Conditions = require('./conditions');
+const createCompare = require('./compare');
+const Share = require('./sharecard');
+const Store = require('./store');
+const Clock = require('./clock');
+const { SpeedGate, possible, hardStart, hardPull } = require('./plausible');
 
 const W = 1600, H = 520;
 const MPH = 1.609344, G0 = 9.80665;
@@ -121,9 +130,13 @@ module.exports = {
         /* ---------- saved runs ---------- */
         const FILE = path.join(ctx.dataDir, 'draggy_runs.json');
         const saved = { best: {}, bestStd: {}, bestFlat: {}, bestFlatStd: {}, runs: [] };
+        const BESTS = ['best', 'bestStd', 'bestFlat', 'bestFlatStd'], metres = (k) => (D[k] ? D[k].dist : null);
         const readSaved = () => {
             try { Object.assign(saved, JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { /* first start */ }
-            ['bestStd', 'bestFlat', 'bestFlatStd'].forEach((n) => { if (!saved[n] || typeof saved[n] !== 'object') saved[n] = {}; });
+            BESTS.forEach((n) => { if (!saved[n] || typeof saved[n] !== 'object') saved[n] = {}; });
+            // (times no car can drive, saved before they were checked)
+            saved.runs = (Array.isArray(saved.runs) ? saved.runs : []).filter((r) => r && G.isNum(r.at) && r.result && possible(r.result, metres));
+            BESTS.forEach((n) => Object.keys(saved[n]).forEach((k) => { const b = saved[n][k], key = k.replace(/@ro$/, ''); if (!b || !possible({ [key]: b.s }, metres)) delete saved[n][k]; }));
         };
         readSaved();
         // A split from speed (100-200, 60-130 mph, a custom one from above 0) times the same with or without rollout (its
@@ -141,7 +154,7 @@ module.exports = {
         if (ctx.onHistory) ctx.onHistory({ load: () => { readSaved(); oneBest(); } });
         const demoStore = { best: {}, bestStd: {}, bestFlat: {}, bestFlatStd: {}, runs: [] };          // demo runs are shown but never saved
         let store = saved;
-        const save = () => { if (store !== saved) return; try { fs.writeFileSync(FILE, JSON.stringify(saved)); } catch (e) { log.warn('save runs: ' + e); } };
+        const save = () => { if (store !== saved) return; try { Store.write(FILE, JSON.stringify(saved)); } catch (e) { log.warn('save runs: ' + e); } };
         // rollout counts only for splits from a standstill (0-x, distances); rolling windows start at speed anyway
         const bestKey = (k, roll, ro) => k + (!roll && !fromSpeed(k) && (ro === undefined ? settings.get('rollout') : ro) ? '@ro' : '');
 
@@ -174,11 +187,31 @@ module.exports = {
         const bests = () => store[STORE_OF[modeKey()]];
         /** how times are shown, for panel titles */
         const modeTag = () => (flatOn() && saeOn() ? ' (flat, SAE)' : flatOn() ? ' (flat)' : saeOn() ? ' (SAE)' : '');
+        const MOST_RUNS = 40, easy = (r) => (r.kind === 'roll' ? !hardPull(r.result) : !hardStart(r.result));
         function keepRun(run) {
             store.runs.unshift(Object.assign({ unit: unit() }, run));
-            store.runs = store.runs.slice(0, 40);
+            // (full: the oldest easy start goes first, saved before only launches were)
+            while (store.runs.length > MOST_RUNS) {
+                let i = store.runs.length - 1;
+                while (i > 0 && !easy(store.runs[i])) i--;
+                store.runs.splice(i > 0 ? i : store.runs.length - 1, 1);
+            }
             save();
         }
+        /** One saved run gone, and the best times it set: the best of the others count again. */
+        function removeRun(run) {
+            store.runs = store.runs.filter((r) => r !== run);
+            BESTS.forEach((n) => Object.keys(store[n]).forEach((k) => {
+                if (Math.abs(store[n][k].at - run.at) < 60000 && run.result[k.replace(/@ro$/, '')] !== undefined) delete store[n][k];
+            }));
+            store.runs.slice().reverse().forEach((r) => { if (r.slope) keepBest(r, r.kind === 'roll'); });
+            save();
+            log.info('run deleted ' + JSON.stringify(run.result));
+        }
+
+        /* ---------- what each run was made in ---------- */
+        const cond = Conditions.of(ctx);
+        ui.onVisible((name) => { if (name === 'MAIN') cond.look('draggy', ui.isVisible('MAIN')); });
 
         /* ---------- timers ---------- */
         const slope = new Slope();
@@ -204,9 +237,13 @@ module.exports = {
             // the run's own slope and height: from the launch to its last split (not the lift after it)
             const tLast = Math.max.apply(null, done.map(standEnd)), all = slope.over(tl, tLast);
             const run = Object.assign({ kind: 'stand', slope: sl, slopeAll: all, valid: verdict(all, r.rollout), air: airNow(),
-                top: r.vmax, height: slope.height(tl, tLast), shifts: shiftsOut(shifts.between(tl, tEnd, null), timer.t0) }, r);
+                top: r.vmax, height: slope.height(tl, tLast), shifts: shiftsOut(shifts.between(tl, tEnd, null), timer.t0), cond: cond.snapshot(tl, feedDemo) }, r);
             if (!feedDemo) run.spin = spin.result();
+            run.at = Clock.wall(run.at);
             standSlope = sl; standRec = run;
+            // ordinary driving is timed too, but only a launch is kept
+            run.not = !possible(run.result, metres) ? 'Wrong speed reading, not saved' : easy(run) ? 'Easy start, not saved' : undefined;
+            if (run.not) { lastNewBest = noBest(); log.info('run not kept, ' + run.not + ': ' + JSON.stringify(run.result)); return; }
             lastNewBest = keepBest(run, false);
             keepRun(run);
             log.info('run done ' + JSON.stringify(run.result) + ' slope ' + JSON.stringify(sl) + ' (standing reading ' + slope.at(tl) + ' %, run ' + all
@@ -218,19 +255,23 @@ module.exports = {
             const t1 = Math.min.apply(null, keys.map((k) => r.start[k])), t2 = Math.max.apply(null, keys.map((k) => r.end[k]));
             const all = slope.over(t1, t2), a = airNow();
             const run = { kind: 'roll', at: r.at, result: r.result, slope: sl, vmax: r.vmax, slopeAll: all, valid: verdict(all, false), air: a,
-                top: r.vmax, height: slope.height(t1, t2), shifts: shiftsOut(shifts.between(r.t0, tEnd, null), r.t0) };
+                top: r.vmax, height: slope.height(t1, t2), shifts: shiftsOut(shifts.between(r.t0, tEnd, null), r.t0), cond: cond.snapshot(t1, feedDemo) };
             rollSlope = Object.assign({}, rollSlope, sl); rollRec = run;
             keys.forEach((k) => { rollAir[k] = a; });
+            run.at = Clock.wall(run.at);
+            run.not = !possible(run.result, metres) ? 'Wrong speed reading, not saved' : easy(run) ? 'Easy pull, not saved' : undefined;
+            if (run.not) { rollNewBest = noBest(); log.info('rolling not kept, ' + run.not + ': ' + JSON.stringify(run.result)); return; }
             rollNewBest = keepBest(run, true);
             // a pull within a standing launch (its 100-200 is a standing split too): History lists only the windows the
-            // launch doesn't time (200-250 ...), and nothing when there are none
-            if (rollInLaunch) {
-                const own = keys.filter((k) => !standSplits().some((x) => x.key === k));
-                if (own.length) {
-                    const pick = (o) => { const x = {}; own.forEach((k) => { x[k] = o[k]; }); return x; };
-                    keepRun(Object.assign({}, run, { result: pick(run.result), slope: pick(run.slope), launch: true }));
-                }
-            } else keepRun(run);
+            // launch doesn't time (200-250 ...), and nothing when there are none. An ordinary start before it isn't kept:
+            // then the whole pull is
+            const by = !rollInLaunch ? null : timer.state === 'run' ? (hardStart(timer.result) ? timer.result : null) : standRec && !standRec.not ? standRec.result : null;
+            const own = keys.filter((k) => !by || by[k] === undefined);
+            if (own.length === keys.length) keepRun(run);
+            else if (own.length) {
+                const pick = (o) => { const x = {}; own.forEach((k) => { x[k] = o[k]; }); return x; };
+                keepRun(Object.assign({}, run, { result: pick(run.result), slope: pick(run.slope), launch: true }));
+            }
             log.info('rolling done ' + JSON.stringify(run.result) + ' slope ' + JSON.stringify(sl) + ' (pull ' + all + ' %) '
                 + JSON.stringify({ valid: run.valid, air: run.air, top: run.top, height: run.height, shifts: run.shifts }));
         };
@@ -238,7 +279,7 @@ module.exports = {
         const newTimer = () => {
             store = feedDemo ? demoStore : saved;
             // a new launch: its own peak, and its splits compared with the best (not run 1's NEW BEST)
-            timer = new RunTimer(standSplits(), { rollout: settings.get('rollout'), onDone,
+            timer = new LaunchTimer(standSplits(), { rollout: settings.get('rollout'), onDone,
                 onLaunch: () => { peakG = 0; lastNewBest = noBest(); standSlope = {}; standRec = null; spin.launch(Date.now()); } });
             roll = new RollTimer(rollWindows(), { onDone: onRoll, onStart: () => { rollPeak = 0; rollInLaunch = timer.state === 'run'; } });
             lastNewBest = noBest(); rollNewBest = noBest(); standSlope = {}; rollSlope = {};
@@ -254,19 +295,27 @@ module.exports = {
         const carPresent = () => lastCar > 0 || !!(speedSub && speedSub.available);
         const usingDemo = () => settings.get('demo') === 'on' || (settings.get('demo') === 'auto' && !carPresent() && Date.now() - t0 > 5000);
         newTimer();
+        /** what is being timed can't be right any more: thrown away, the last results stay */
+        const spoiled = (why) => {
+            if (timer.state !== 'run' && roll.state !== 'run') return;
+            log.info('timing thrown away: ' + why);
+            timer.reset(); roll.reset(); peakG = 0; rollPeak = 0;
+        };
+        let jumps = Clock.jumps;
+        const sameClock = () => { if (jumps !== Clock.jumps) { jumps = Clock.jumps; spoiled('the clock was changed'); } };
         const feedSpeed = (t, kmh) => { slope.speed(t, kmh); shifts.speed(t, kmh); timer.feed(t, kmh); roll.feed(t, kmh); };
         const peaks = (g) => {
             if (timer.state === 'run') peakG = Math.max(peakG, g);
             if (roll.state === 'run') rollPeak = Math.max(rollPeak, g);
         };
 
+        const gate = new SpeedGate((t, kmh) => { spin.speed(t, kmh); if (!feedDemo) feedSpeed(t, kmh); }, () => { if (!feedDemo) spoiled('the speed jumped'); });
         ctx.signals.watch('de.bmw.infotainment.vehicle.Vehicle2', '1', {
             statusCarSpeed2: (v) => {
                 const kmh = sc('speed', v.speedVehicleCentreOfGravity);
                 if (kmh === null) return;
-                lastCar = Date.now(); live.speed = kmh;
-                spin.speed(lastCar, kmh);
-                if (!feedDemo) feedSpeed(lastCar, kmh);
+                lastCar = Date.now(); sameClock();
+                if (gate.take(lastCar, kmh)) live.speed = kmh;
             },
         }, log).then((s) => { speedSub = s; log.info('speed signal ' + (s.error ? 'error ' + s.error : 'subscribed')); return s; });
         ctx.signals.watch('de.bmw.infotainment.vehicle.CDS2', '1', {
@@ -340,6 +389,7 @@ module.exports = {
             const d = usingDemo();
             if (d !== feedDemo) { feedDemo = d; newTimer(); log.info(d ? 'demo data on' : 'live speed'); }
             const now = Date.now();
+            sameClock();
             if (!feedDemo) { timer.idle(now); roll.idle(now); return; }
             // (by the clock: the interval runs late when the machine is busy)
             // (the acceleration at this moment, as a sensor reads it: the speed's slope around now, not over the last tick)
@@ -360,8 +410,8 @@ module.exports = {
         const secs = (s) => (G.isNum(s) ? s.toFixed(2) : '--.--');
         const pctS = (p) => (G.isNum(p) ? (p > 0 ? '+' : '') + p.toFixed(1) + ' %' : '--');
         /* ---------- drawing (look.js) ---------- */
-        const PAGES = ['Launch', 'Rolling', 'Best times', 'History'];
-        let page = 0, liveShifts = null;
+        const PAGES = ['Launch', 'Rolling', 'Best times', 'History', 'Compare'];
+        let page = 0, liveShifts = null, open = null;       // open: the saved run whose details show
         const GOOD = G.GO, historyList = G.list();
         /** The verdict in plain words: only a downhill run is kept out of the best times. pct: the run's slope */
         const saying = (vd, pct, t) => (vd.ok ? ['Valid run', GOOD] : vd.why === 'ROLLOUT' ? ['With rollout', t.dim] : vd.why === 'NO SLOPE' ? ['Slope unknown', t.dim]
@@ -452,7 +502,9 @@ module.exports = {
             const sn = recShown && G.isNum(recShown.slopeAll) ? recShown.slopeAll : slopeNow(rolling, now), a = recShown ? recShown.air : airMode() === 'off' ? null : airNow();
             const ws = !rolling && (running || done) && !feedDemo ? spin.result() : null, pk = rolling ? rollPeak : peakG;
             const words = [];
-            const vd = recShown && recShown.valid;
+            const vd = recShown && !recShown.not && recShown.valid;
+            if (Store.failing()) words.push(['Can\'t save, storage full?', t.crit]);
+            if (recShown && recShown.not) words.push([recShown.not, t.warn]);
             if (vd) words.push(saying(vd, recShown.slopeAll, t));
             if (settings.get('custom') && !custom()) words.push(['Custom window: "to" must be above "from"', t.warn]);
             if (modeTag()) words.push(['Corrected' + modeTag(), t.dim]);
@@ -496,39 +548,138 @@ module.exports = {
             G.button(cv, t, G.X1 - 12 - 240, foot + 12, 240, 48, clearArmed ? 'Sure? Erase all' : 'Erase all times', act, { key: 'clear', color: clearArmed ? t.crit : null, primary: !!clearArmed });
         }
 
-        function drawHistory(cv, t) {
-            const B = G.bottom(cv), runs = store.runs, sae = saeOn();       // (those measured in the other unit too)
-            if (!runs.length) { G.empty(cv, t, 24, 48, 1552, B - 48, 'No runs yet', ['Launch from a stop, or accelerate through a rolling window.', 'Every run is saved here by itself.']); return; }
+        /** Every split and window by its key, in the order shown: { names, order }. */
+        function splitNames() {
             const names = {}, order = [];
             standSplits().concat(Object.keys(D).map((k) => D[k]), rollWindows()).forEach((s) => { if (!names[s.key]) { names[s.key] = s.label; order.push(s.key); } });
-            historyList.draw(cv, t, 24, 48, 1552, B - 48, runs.length, 92, (i, y) => {
-                const r = runs[i], sl = r.slope || {}, cf = r.air && G.isNum(r.air.cf) ? r.air.cf : null;
-                G.card(cv, 24, y, 1552, 82);
-                // (a window no longer set, e.g. an earlier custom one: named from its key, '80-180' / '50-120mph')
-                const keys = order.filter((k) => r.result && r.result[k] !== undefined).concat(Object.keys(r.result || {}).filter((k) => !names[k] && /^\d+-\d+(mph)?$/.test(k)));
+            return { names, order };
+        }
+        // (a window no longer set, e.g. an earlier custom one: named from its key, '80-180' / '50-120mph')
+        const keysOf = (r, { names, order }) => order.filter((k) => r.result && r.result[k] !== undefined).concat(Object.keys(r.result || {}).filter((k) => !names[k] && /^\d+-\d+(mph)?$/.test(k)));
+        const nameOf = (k, names) => names[k] || (/mph$/.test(k) ? k.replace(/mph$/, ' mph') : k + ' km/h');
+        /** A saved run's time the way times are shown now; star: as measured (its slope or air isn't known). */
+        function timeOf(r, k) {
+            const cf = r.air && G.isNum(r.air.cf) ? r.air.cf : null, sae = saeOn(), fl = flatOn() ? flatOf(k, r.result[k], (r.slope || {})[k], r.trap && r.trap[k]) : r.result[k], base = fl === null ? r.result[k] : fl;
+            return { s: sae && cf !== null ? Weather.correctTime(base, cf, isDist(k)) : base, star: fl === null || (sae && cf === null) };
+        }
+        const kindOf = (r) => (r.kind === 'roll' ? 'Rolling' : r.rollout ? 'Launch, rollout' : 'Launch');
+        const kindTone = (t, r) => G.tone(t, r.kind === 'roll' ? 'rolling' : 'launch');
+
+        function drawHistory(cv, t) {
+            const B = G.bottom(cv), runs = store.runs;       // (those measured in the other unit too)
+            if (open && runs.indexOf(open) >= 0) { drawOne(cv, t, open); return; }
+            open = null;
+            if (!runs.length) { G.empty(cv, t, 24, 48, 1552, B - 48, 'No runs yet', ['Launch from a stop, or accelerate through a rolling window.', 'Every launch and pull is saved here by itself. Ordinary driving isn\'t.']); return; }
+            const sn = splitNames();
+            historyList.draw(cv, t, 24, 48, 1552, B - 48, runs.length, 116, (i, y, whole) => {
+                const r = runs[i];
+                G.card(cv, 24, y, 1552, 106);
+                const keys = keysOf(r, sn);
                 cv.text(G.when(r.at, mph()), 48, y + 36, 25, t.text, { font: 'bold' });
-                cv.text(r.kind === 'roll' ? 'Rolling' : r.rollout ? 'Launch, rollout' : 'Launch', 48, y + 65, 21, G.tone(t, r.kind === 'roll' ? 'rolling' : 'launch'));
+                cv.text(kindOf(r), 48, y + 65, 21, kindTone(t, r));
                 const step = Math.min(160, 920 / Math.max(1, keys.length));
                 keys.forEach((k, j) => {
-                    const fl = flatOn() ? flatOf(k, r.result[k], sl[k], r.trap && r.trap[k]) : r.result[k], base = fl === null ? r.result[k] : fl;
-                    // * : shown as measured (its slope or air isn't known)
-                    const star = fl === null || (sae && cf === null), x = 310 + j * step;
-                    cv.text(secs(sae && cf !== null ? Weather.correctTime(base, cf, isDist(k)) : base) + (star ? ' *' : ' s'), x, y + 38, 27, star ? t.dim : t.text, { font: 'bold' });
-                    G.put(cv, names[k] || (/mph$/.test(k) ? k.replace(/mph$/, ' mph') : k + ' km/h'), x, y + 65, 20, step - 12, t.dim);
+                    const q = timeOf(r, k), x = 310 + j * step;
+                    cv.text(secs(q.s) + (q.star ? ' *' : ' s'), x, y + 38, 27, q.star ? t.dim : t.text, { font: 'bold' });
+                    G.put(cv, nameOf(k, sn.names), x, y + 65, 20, step - 12, t.dim);
                 });
                 const vd = r.valid, right = { align: 'right', font: 'bold' };
                 if (vd) { const [word, wc] = saying(vd, r.slopeAll, t); cv.text(word, 1552, y + 36, 24, wc, right); }
                 const pct = G.isNum(r.slopeAll) ? r.slopeAll : null;
                 const note = [pct !== null ? 'slope ' + pctS(pct) : null, G.isNum(r.top) ? 'top ' + Math.round(V(r.top)) : null].filter(Boolean).join(', ');
                 G.put(cv, note, 1552, y + 65, 20, 310, t.dim, { align: 'right' });
+                G.put(cv, Conditions.line(Conditions.get(r), mph()) || 'Conditions not saved with this one', 48, y + 93, 20, 1300, t.dim);
+                if (cv.own && whole) { cv.text('Details', 1552, y + 93, 20, t.text, right); cv.target(24, y, 1552, 106, () => { open = r; return render(); }, 'run-' + r.at + r.kind, 14); }
             });
         }
-        ctx.onScroll((dy) => page === 3 && historyList.scroll(dy));
+
+        /** One saved run: every time, what it was made in, and what to do with it. */
+        function drawOne(cv, t, r) {
+            const B = G.bottom(cv), sn = splitNames(), keys = keysOf(r, sn), n = Math.max(1, keys.length), w = 1000, x2 = 24 + w + G.GAP, w2 = G.X1 - x2, bs = bests();
+            G.card(cv, 24, 48, w, 74, undefined, kindTone(t, r));
+            const hx = 48 + cv.text(kindOf(r), 48, 95, 30, kindTone(t, r), { font: 'bold' }) + 22;
+            G.put(cv, G.when(r.at, mph()), hx, 95, 27, 400, t.text);
+            if (r.valid) { const [word, wc] = saying(r.valid, r.slopeAll, t); cv.text(word, 24 + w - 24, 95, 25, wc, { align: 'right', font: 'bold' }); }
+            const cols = n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols), y0 = 48 + 74 + G.GAP, tw = (w - (cols - 1) * G.GAP) / cols, th = Math.min(190, (B - y0 + G.GAP) / rows - G.GAP);
+            keys.forEach((k, i) => {
+                const q = timeOf(r, k), b = bs[bestKey(k, r.kind === 'roll', r.rollout)], trap = r.trap && isDist(k) ? r.trap[k] : null, isBest = b && b.at === r.at;
+                G.tile(cv, t, 24 + (i % cols) * (tw + G.GAP), y0 + Math.floor(i / cols) * (th + G.GAP), tw, th, { label: nameOf(k, sn.names), value: secs(q.s), unit: 's',
+                    sub: isBest ? 'Best' : b && !q.star ? (q.s - b.s >= 0 ? '+' : '') + (q.s - b.s).toFixed(2) : null, subColor: isBest ? GOOD : t.dim, tag: G.isNum(trap) ? Math.round(V(trap)) + ' ' + vU() : null });
+            });
+            const more = [G.isNum(r.top) ? ['Top speed', Math.round(V(r.top)) + ' ' + vU()] : null, G.isNum(r.slopeAll) ? ['Slope', pctS(r.slopeAll)] : null,
+                r.air && G.isNum(r.air.da) ? ['Density altitude', Math.round(mph() ? r.air.da / FT : r.air.da) + (mph() ? ' ft' : ' m')] : null].filter(Boolean);
+            const cs = Conditions.words(Conditions.get(r), mph()), list = cs.concat(more), bh = 60, by = B - 20 - 2 * bh - 12;
+            G.card(cv, x2, 48, w2, B - 48);
+            G.heading(cv, t, 'Conditions', x2 + 24, 92, 27);
+            const st = Math.min(38, (by - 112) / Math.max(1, list.length));
+            list.forEach(([l, v], i) => { cv.text(l, x2 + 24, 134 + i * st, 23, t.dim); G.put(cv, v, x2 + w2 - 24, 134 + i * st, 24, w2 * 0.5, t.text, { align: 'right', font: 'bold' }); });
+            if (!cs.length) G.put(cv, 'Conditions not saved with this one', x2 + 24, 134 + list.length * st, 21, w2 - 48, t.dim);
+            const third = (w2 - 48 - 24) / 3;
+            G.button(cv, t, x2 + 24, by, w2 - 48, bh, 'Share', () => shareRun(r), { key: 'run-share', primary: true, color: t.sel || t.accent });
+            G.button(cv, t, x2 + 24, by + bh + 12, third, bh, 'Compare', () => { cmp.set('b', r); open = null; return go(4); }, { key: 'run-compare', busy: !runsMatch(r) });
+            G.button(cv, t, x2 + 24 + third + 12, by + bh + 12, third, bh, 'Delete', () => { removeRun(r); open = null; return render(); }, { key: 'run-delete', confirm: true });
+            G.button(cv, t, x2 + 24 + 2 * (third + 12), by + bh + 12, third, bh, 'Back', () => { open = null; return render(); }, { key: 'run-back' });
+        }
+
+        /* ---------- two runs side by side ---------- */
+        const common = (a, b) => (a && b ? keysOf(a, splitNames()).filter((k) => b.result && b.result[k] !== undefined) : []);
+        const matching = (a, b) => a.kind === b.kind && !!a.rollout === !!b.rollout && common(a, b).length > 0;
+        const runsMatch = (r) => store.runs.some((q) => q !== r && matching(q, r));
+        const cmp = createCompare({ runs: () => store.runs, match: matching, us: () => mph(), render: () => render() });
+        /** Both times of a split: corrected only where both can be. */
+        function bothTimes(a, b, k) {
+            const x = timeOf(a, k), y = timeOf(b, k);
+            return x.star || y.star ? { a: a.result[k], b: b.result[k], star: true } : { a: x.s, b: y.s, star: false };
+        }
+        function drawCompare(cv, t) {
+            const B = G.bottom(cv), { a, b } = cmp.pair();
+            if (!a || !b) { G.empty(cv, t, 24, 48, 1552, B - 48, 'Two runs to compare', ['Make two runs of the same kind, for example before and after a tune.', 'They show up here side by side.']); return; }
+            const y0 = cmp.heads(cv, t, kindTone(t, b)), sn = splitNames(), keys = common(a, b), n = keys.length, w = 1000, us = mph();
+            const cols = n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols), tw = (w - (cols - 1) * G.GAP) / cols, th = (B - y0 + G.GAP) / rows - G.GAP;
+            keys.forEach((k, i) => {
+                // (the difference of the times as they are shown)
+                const q = bothTimes(a, b, k), d = Number(secs(q.b)) - Number(secs(q.a)), same = Math.abs(d) < 0.005;
+                cmp.gain(cv, t, 24 + (i % cols) * (tw + G.GAP), y0 + Math.floor(i / cols) * (th + G.GAP), tw, th, { label: nameOf(k, sn.names), value: (same ? '' : d > 0 ? '+' : '-') + Math.abs(d).toFixed(2), unit: 's',
+                    good: same ? null : d < 0, word: same ? 'Same' : d < 0 ? 'Faster' : 'Slower', from: secs(q.a) + ' to ' + secs(q.b) + (q.star && modeTag() ? ', as measured' : '') });
+            });
+            const pct = (r) => (G.isNum(r.slopeAll) ? pctS(r.slopeAll) : null), notes = [], far = Conditions.apart(a, b, us);
+            const down = [['Before', a], ['After', b]].filter(([, r]) => downhill(r.slopeAll)).map((x) => x[0]);
+            if (down.length) notes.push([down.join(' and ') + (down.length > 1 ? ' ran downhill' : ' ran downhill')]);
+            else if (G.isNum(a.slopeAll) && G.isNum(b.slopeAll) && Math.abs(a.slopeAll - b.slopeAll) >= 1) notes.push(['Different slope, so not only the car']);
+            if (far.length) notes.push(['Different conditions: ' + far.join(', ')]);
+            cmp.made(cv, t, 24 + w + G.GAP, y0, G.X1 - 24 - w - G.GAP, B - y0, { more: [['Slope', pct(a), pct(b)]], notes, share: () => shareTwo(a, b) });
+        }
+
+        /* ---------- shared as a QR code ---------- */
+        let shared = null, drawnAt = 0;      // { qr, title, lines }
+        const cardKind = (r) => (r.kind === 'roll' ? 'r' : 's');
+        const flags = (r) => (r.rollout ? 1 : 0) + (downhill(r.slopeAll) ? 2 : 0) + (store !== saved ? 4 : 0) + (flatOn() ? 8 : 0) + (saeOn() ? 16 : 0);
+        function put(card, title, lines) {
+            const qr = Share.make(card);
+            shared = qr && { qr, title, lines };
+            log.info('shared as a QR code: ' + (qr ? qr.bytes + ' bytes, size ' + qr.version : 'too long'));
+            return render();
+        }
+        function shareRun(r) {
+            const us = mph(), sn = splitNames(), keys = keysOf(r, sn), bs = bests();
+            const rows = keys.map((k) => { const q = timeOf(r, k), b = bs[bestKey(k, r.kind === 'roll', r.rollout)], trap = r.trap && isDist(k) ? r.trap[k] : null; return [k, Math.round(q.s * 100), G.isNum(trap) ? Math.round(V(trap)) : 0, (b && b.at === r.at ? 1 : 0) + (q.star ? 2 : 0)]; });
+            return put({ k: cardKind(r), u: us ? 1 : 0, t: Share.wall(r.at), f: flags(r), r: rows, c: Share.conditions(Conditions.get(r), us), p: G.isNum(r.slopeAll) ? Math.round(r.slopeAll * 10) : null },
+                kindOf(r) + ',  ' + G.when(r.at, us), [keys.map((k) => nameOf(k, sn.names) + '  ' + secs(timeOf(r, k).s) + ' s').slice(0, 3).join(',   '), Conditions.line(Conditions.get(r), us)].filter(Boolean));
+        }
+        function shareTwo(a, b) {
+            const us = mph(), sn = splitNames(), keys = common(a, b);
+            return put({ k: cardKind(b) + '2', u: us ? 1 : 0, t: Share.wall(b.at), t0: Share.wall(a.at), f: flags(a) | flags(b), r: keys.map((k) => { const q = bothTimes(a, b, k); return [k, Math.round(q.a * 100), Math.round(q.b * 100), q.star && modeTag() ? 2 : 0]; }),
+                c: Share.conditions(Conditions.get(b), us), c0: Share.conditions(Conditions.get(a), us) }, 'Before and after', keys.slice(0, 3).map((k) => { const q = bothTimes(a, b, k); return nameOf(k, sn.names) + '  ' + secs(q.a) + ' to ' + secs(q.b) + ' s'; }));
+        }
+        ui.onVisible((name) => { if (name === 'MAIN' && !ui.isVisible('MAIN')) { shared = null; open = null; } });       // (left: closed the next time)
+        ctx.onScroll((dy) => page === 3 && !open && !shared && historyList.scroll(dy));
 
         async function render() {
             const t = ctx.theme();
             const cv = G.backdrop(ctx.canvas(W, H).clear(t.bg), t);
-            if (page < 2) drawRun(cv, t, page === 1); else if (page === 2) drawBest(cv, t); else drawHistory(cv, t);
+            drawnAt = Date.now();
+            if (shared) Share.draw(cv, t, shared.qr, { title: shared.title, lines: shared.lines, done: () => { shared = null; return render(); } });
+            else if (page < 2) drawRun(cv, t, page === 1); else if (page === 2) drawBest(cv, t); else if (page === 3) drawHistory(cv, t); else drawCompare(cv, t);
             header(cv, t);
             await ui.image('MAIN_GFX', cv);
         }
@@ -536,10 +687,10 @@ module.exports = {
         /* ---------- buttons ---------- */
         let clearArmed = null;
         const actionLabel = () => ui.text('BTN_ACTION', page < 2 ? 'Reset run' : clearArmed ? 'Yes, clear' : 'Reset best');
-        const go = (p) => { page = (p + PAGES.length) % PAGES.length; actionLabel(); return render(); };
+        const go = (p) => { page = (p + PAGES.length) % PAGES.length; shared = null; open = null; actionLabel(); return render(); };
         ui.onClick('BTN_PAGE', () => go(page + 1));
         ui.onClick('BTN_PREV', () => go(page - 1));
-        ctx.onTab((i) => i !== page && go(i));
+        ctx.onTab((i) => (i !== page || open || shared) && go(i));       // (its own tab again: back out of a run's details)
         // Reset run (Standing / Rolling) / Reset best, pressed twice (Best times, History): on the page, or the bar's button
         function act() {
             // Reset run: the timers, and with them the last runs' verdict, air and details (and new-best marks: { raw, std })
@@ -549,6 +700,7 @@ module.exports = {
                 standRec = null; rollRec = null; rollAir = {}; liveShifts = null;
                 return render();
             }
+            if (page > 3 || open || shared) return null;
             if (!clearArmed) {
                 clearArmed = setTimeout(() => { clearArmed = null; actionLabel(); }, 5000);
                 return actionLabel();
@@ -591,7 +743,7 @@ module.exports = {
                     help: ['Point the phone camera at the code:', 'it reads as plain text, no app needed.', 'Several pages: one photo each.'] }),
             });
         }
-        ctx.loop('MAIN', 8, render);
+        ctx.loop('MAIN', 8, () => (shared && Date.now() - drawnAt < Share.EVERY_MS ? null : render()));
         settings.onChange((k) => {
             if (['speedUnit', 'distance', 'rollout', 'highSpeed', 'custom', 'customFrom', 'customTo'].indexOf(k) >= 0) { newTimer(); peakG = 0; rollPeak = 0; }
         });

@@ -26,6 +26,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const Store = require('./store');
 
 const RATE_MS = 100, PRE_MS = 60000, POST_MS = 15000, SPORT_TAIL_MS = 10000, SPORT_MAX_MS = 30 * 60000, KEEP = 30;
 const COLS = ['rpm', 'speed', 'gLong', 'gLat', 'torque', 'oil', 'coolant', 'mode'];
@@ -142,7 +143,7 @@ class Recorder {
 
     /** The kept recordings' list (again after recordings were added to the folder). */
     load() {
-        try { this.index = JSON.parse(fs.readFileSync(path.join(this.dir, 'index.json'), 'utf8')); } catch (e) { this.index = []; }
+        try { const l = JSON.parse(fs.readFileSync(path.join(this.dir, 'index.json'), 'utf8')); this.index = Array.isArray(l) ? l.filter((e) => e && e.file && e.kind) : []; } catch (e) { this.index = []; }
     }
 
     list() { return this.index; }
@@ -211,7 +212,7 @@ class Recorder {
             this.index = [entry].concat(this.index);
             this.index.slice(keep).forEach((e) => { try { fs.unlinkSync(path.join(this.dir, e.file)); } catch (err) { /* gone */ } });
             this.index = this.index.slice(0, keep);
-            fs.writeFileSync(path.join(this.dir, 'index.json'), JSON.stringify(this.index));
+            Store.write(path.join(this.dir, 'index.json'), JSON.stringify(this.index));
         } catch (e) { entry.error = String(e && e.message || e); }
         this.onSaved(entry);
     }

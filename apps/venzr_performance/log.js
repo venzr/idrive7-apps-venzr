@@ -20,6 +20,8 @@ const { READ } = require('./livevalues');
 const { withAlpha } = require('./kit/canvas');
 const { Logbook } = require('./logbook');
 const Codes = require('./logqr');
+const Qr = require('./qrdraw');
+const Store = require('./store');
 
 const isNum = G.isNum, MPH = 1.609344, PSI = 14.5038, REC = '#e7222e';
 const CODE_MS = 1000, QUIET_MS = 30000, SETTLE_MS = 5000, PACE_MS = 5, CELLS = 30, REC_FRAME_MS = 250;
@@ -76,7 +78,7 @@ module.exports = {
         try { on = Object.assign(first(), JSON.parse(fs.readFileSync(FILE, 'utf8'))); } catch (e) { on = first(); }
         function choose(next) {
             on = next;
-            try { fs.writeFileSync(FILE, JSON.stringify(on)); } catch (e) { log.warn('log values: ' + e); }
+            try { Store.write(FILE, JSON.stringify(on)); } catch (e) { log.warn('log values: ' + e); }
             return render();
         }
         const none = (k) => !demo() && reader.state(k) === 'none';
@@ -160,9 +162,7 @@ module.exports = {
             try {
                 const p = Codes.pack(fs.readFileSync(path.join(ctx.dataDir, 'logs', file), 'utf8'), l.at);
                 if (p) {
-                    // the dark stretches of the code, row by row: [x, y, length]
-                    const q = Codes.code(p), runs = [];
-                    for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) if (q.get(x, y)) { let e = x; while (e < q.size && q.get(e, y)) e++; runs.push([x, y, e - x]); x = e; }
+                    const q = Codes.code(p), runs = Qr.lines(q);
                     qr = Object.assign(p, { log: l, size: q.size, runs });
                 }
             } catch (e) { log.warn('log ' + file + ' as a QR code: ' + (e && e.stack || e)); }
@@ -183,10 +183,7 @@ module.exports = {
 
         /** The code, as large as fits (a module is a whole number of screen pixels), and what to do with it. */
         function drawCode(cv, t, x, y, w, h) {
-            const sc = cv.textScale || 1, n = qr.size + 8, dev = Math.max(1, Math.floor(h * sc / n)), side = dev * n / sc, box = Math.max(side, h);
-            const ox = Math.round((x + (box - side) / 2) * sc), oy = Math.round((y + (h - side) / 2) * sc), at = (o, k) => (o + k * dev) / sc;
-            cv.fillRect(at(ox, 0), at(oy, 0), side, side, '#ffffff');
-            qr.runs.forEach(([a, b, l]) => cv.fillRect(at(ox, a + 4), at(oy, b + 4), l * dev / sc, dev / sc, '#000000'));
+            const box = Qr.draw(cv, qr, x, y, h);
             const tx = x + box + 40, tw = x + w - tx;
             G.heading(cv, t, 'Scan with your phone', tx, y + 40, 36);
             ['Point your phone\'s camera at the code', 'and open the link.', 'Save the file there, then upload it to Datazap.'].forEach((s, i) => G.put(cv, s, tx, y + 90 + i * 36, 25, tw, t.text));
@@ -206,7 +203,7 @@ module.exports = {
             const ms = live && book.cur.t0 !== null ? Date.now() - book.cur.t0 : qr ? qr.log.ms || 0 : 0;
             cv.text(clock(ms), x + 24, 200, 104, live || qr ? t.text : withAlpha(t.dim, 0.6), { font: 'num' });
             const r = live ? perSecond() : null, cols = rec ? rec.cols : columns(), likely = !live && !qr && !starting && !why ? expected() : null;
-            G.put(cv, live ? book.cur.rows + ' lines' + (r ? ',  ' + pace(r) + ' a second' : '') : qr ? qr.log.rows + ' lines' + (qr.log.ms ? ',  ' + pace((qr.log.rows - 1) / qr.log.ms * 1000) + ' a second' : '')
+            G.put(cv, live ? book.cur.rows + ' lines' + (r ? ',  ' + pace(r) + ' a second' : '') : qr ? (qr.log.ms === null ? 'Cut off when the app closed' : qr.log.rows + ' lines') + (qr.log.ms ? ',  ' + pace((qr.log.rows - 1) / qr.log.ms * 1000) + ' a second' : '')
                 : cols.length + ' values' + (likely ? ',  about ' + pace(likely) + ' lines a second' : ' chosen'), x + 24, 244, 26, lw - 48, r || likely ? tint(t, r || likely) : t.dim);
             const slow = (r || likely) && (r || likely) < POOR ? ['Slow for a full pull. Turn off', 'values you don\'t need' + (speed().direct === null ? ', or try' : '.')].concat(speed().direct === null ? ['the direct link in Settings.'] : []) : null;
             const note = slow && !book.message ? slow : live ? ['It goes on while you use', 'the other pages.'] : qr ? [G.when(qr.log.at, us())] : book.message ? null : why && !demo() ? null : ['Start it before your pull,', 'stop it after.'];

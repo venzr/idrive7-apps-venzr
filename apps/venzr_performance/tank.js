@@ -17,6 +17,7 @@
  *   t.forget()           starts learning afresh (another car, a wrong value)
  *   opts.onFill({ at, from, to })  at every fill-up seen (the held levels before and after it, litres)
  */
+const Store = require('./store');
 const SAME_L = 1.5;            // a level within this of the held one is the same level (sloshing, rounding)
 const HOLD_MS = 20 * 1000;     // ... for this long, to count
 const FILL_L = 8;              // a rise this big between two held levels is a fill-up
@@ -47,7 +48,7 @@ class TankLearner {
     }
 
     save() {
-        try { this.fs.writeFileSync(this.file, JSON.stringify({ v: 1, maxL: this.maxL, filled: this.filled, lastL: this.lastL })); } catch (e) {
+        try { Store.write(this.file, JSON.stringify({ v: 1, maxL: this.maxL, filled: this.filled, lastL: this.lastL }), this.fs); } catch (e) {
             if (this.log) this.log.warn('tank: ' + e.message);
         }
     }

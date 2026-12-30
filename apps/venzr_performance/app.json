@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -171,6 +171,159 @@
           "Metric (km/h)"
         ]
       ]
+    },
+    {
+      "key": "runTune",
+      "label": "Tune on the car, saved with each run",
+      "type": "choice",
+      "default": "none",
+      "options": [
+        [
+          "none",
+          "Not set"
+        ],
+        [
+          "stock",
+          "Stock"
+        ],
+        [
+          "s1",
+          "Stage 1"
+        ],
+        [
+          "s1p",
+          "Stage 1+"
+        ],
+        [
+          "s2",
+          "Stage 2"
+        ],
+        [
+          "s2p",
+          "Stage 2+"
+        ],
+        [
+          "s3",
+          "Stage 3"
+        ],
+        [
+          "custom",
+          "Custom"
+        ]
+      ],
+      "when": {
+        "_mode": [
+          "draggy",
+          "dyno"
+        ]
+      }
+    },
+    {
+      "key": "runTuneRev",
+      "label": "Tune version",
+      "type": "choice",
+      "default": "0",
+      "options": [
+        [
+          "0",
+          "Not set"
+        ],
+        [
+          "1",
+          "v1"
+        ],
+        [
+          "2",
+          "v2"
+        ],
+        [
+          "3",
+          "v3"
+        ],
+        [
+          "4",
+          "v4"
+        ],
+        [
+          "5",
+          "v5"
+        ],
+        [
+          "6",
+          "v6"
+        ],
+        [
+          "7",
+          "v7"
+        ],
+        [
+          "8",
+          "v8"
+        ],
+        [
+          "9",
+          "v9"
+        ],
+        [
+          "10",
+          "v10"
+        ],
+        [
+          "11",
+          "v11"
+        ],
+        [
+          "12",
+          "v12"
+        ],
+        [
+          "13",
+          "v13"
+        ],
+        [
+          "14",
+          "v14"
+        ],
+        [
+          "15",
+          "v15"
+        ],
+        [
+          "16",
+          "v16"
+        ],
+        [
+          "17",
+          "v17"
+        ],
+        [
+          "18",
+          "v18"
+        ],
+        [
+          "19",
+          "v19"
+        ],
+        [
+          "20",
+          "v20"
+        ]
+      ],
+      "when": {
+        "_mode": [
+          "draggy",
+          "dyno"
+        ],
+        "runTune": [
+          "stock",
+          "s1",
+          "s1p",
+          "s2",
+          "s2p",
+          "s3",
+          "custom"
+        ]
+      }
     },
     {
       "key": "distance",

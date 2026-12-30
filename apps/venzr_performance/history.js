@@ -11,6 +11,7 @@
  *
  * At most MAX_POINTS readings, none older than MAX_AGE: a year of history in a few dozen KB.
  */
+const Store = require('./store');
 const STEP = 1;                         // %
 const MAX_GAP = 10 * 60 * 1000;         // a reading every 10 minutes while it stays the same
 const MAX_POINTS = 3000;
@@ -55,7 +56,7 @@ class History {
     save() {
         if (!this.dirty) return;
         try {
-            this.fs.writeFileSync(this.file, JSON.stringify({ v: 1, points: this.points }));
+            Store.write(this.file, JSON.stringify({ v: 1, points: this.points }), this.fs);
             this.dirty = false;
             this.savedAt = this.now();
         } catch (e) { if (this.log) this.log.warn('history: ' + e.message); }

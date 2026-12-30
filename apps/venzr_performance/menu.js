@@ -8,6 +8,7 @@ const path = require('path');
 const G = require('./look');
 const Car = require('./kit/car');
 const { withAlpha } = require('./kit/canvas');
+const Store = require('./store');
 
 const MPH = 1.609344;
 const POWER = { hp: [745.7, 'whp'], ps: [735.5, 'wPS'], kw: [1000, 'wkW'] };
@@ -42,7 +43,7 @@ function bestTime(id, settings, read) {
 /** The saved pull with the most wheel power: { power, pu, torque, tu, curve: [[rpm, power, torque]] } at the wheels, or null. */
 function bestPull(settings, read) {
     const share = (r) => 1 - (r.loss || 0) / 100;
-    const best = (read('dyno_runs.json').runs || []).reduce((a, r) => ((r.peakP || 0) * share(r) > (a ? a.peakP * share(a) : 0) ? r : a), null);
+    const pulls = read('dyno_runs.json').runs, best = (Array.isArray(pulls) ? pulls : []).filter((r) => r && G.isNum(r.peakP) && Array.isArray(r.curve)).reduce((a, r) => ((r.peakP || 0) * share(r) > (a ? a.peakP * share(a) : 0) ? r : a), null);
     const [watts, pu] = POWER[settings.get('powerUnit')] || POWER.hp, [k, dec, tu] = TORQUE[settings.get('torqueUnit')] || TORQUE.nm;
     if (!best) return { pu, tu, power: null, torque: null, curve: [] };
     const w = share(best);
@@ -211,7 +212,7 @@ module.exports = function createMenu(ctx) {
         [
             ['Car data', d.demo ? 'demo' : any ? 'live' : 'waiting', d.demo ? t.warn : any ? GO : t.dim],
             ['Engine', oil === null ? 'no data' : oil >= 80 ? 'warm' : 'warming up', oil === null ? t.dim : oil >= 80 ? GO : t.warn],
-            ['Timers', failed ? failed + ' not started' : 'ready', failed ? t.crit : GO],
+            Store.failing() ? ['Saving', 'not possible, storage full?', t.crit] : ['Timers', failed ? failed + ' not started' : 'ready', failed ? t.crit : GO],
             ['Recorder', settings.get('bbRecord') ? 'on' : 'off', settings.get('bbRecord') ? GO : t.dim],
         ].forEach(([label, value, c]) => {
             cv.circle(x, y - 9, 7, c);

@@ -60,6 +60,10 @@ To update later, refresh the source and update Performance in the Store. Updatin
 <td valign="top"><img src="docs/media/performance/live-temps.webp" alt="Live temperatures page" width="100%"><br><b>Live: Temps and Fuel</b><br><sub>Oil, coolant, charge air, gearbox, radiator, exhaust; fuel trims, load and battery.</sub></td>
 <td valign="top"><img src="docs/media/performance/fill-up.webp" alt="Fill-up page" width="100%"><br><b>Fill-up</b><br><sub>How many gallons of E85 and pump gas to add for the blend you want.</sub></td>
 </tr>
+<tr>
+<td valign="top"><img src="docs/media/performance/compare.webp" alt="Two dyno pulls compared, with the power gained" width="100%"><br><b>Compare</b><br><sub>Two runs or two pulls side by side, before and after a tune or a part, with what you gained and a warning when they don't compare fairly.</sub></td>
+<td valign="top"><img src="docs/media/performance/run-details.webp" alt="Details of a saved launch" width="100%"><br><b>Run details</b><br><sub>Every run keeps the intake air, ethanol, outside temperature and tune it was made with.</sub></td>
+</tr>
 </table>
 
 <sub>The screenshots show sample data.</sub>
@@ -96,6 +100,21 @@ To update later, refresh the source and update Performance in the Store. Updatin
 <sub>The page is hosted with GitHub Pages from this repository's <code>docs</code> folder. In a fork, turn it on under
 Settings → Pages (branch <code>main</code>, folder <code>/docs</code>) and change <code>PAGE</code> in <code>apps/venzr_performance/logqr.js</code>.</sub>
 
+## Compare and share your runs
+
+<p align="center"><img src="docs/media/performance/share.webp" alt="Results cards on the phone: a launch, a before and after, and a dyno pull" width="100%"></p>
+
+1. Set the tune that's on the car: *Settings → Tune on the car* and *Tune version*, from Launch and Rolling or Dyno. Change it when you flash a new one.
+2. Make your runs or pulls. Open **Compare** to see two of them side by side.
+3. Press **Share** on a run, a pull or a comparison and scan the code. Your phone shows a card to save or post as a picture.
+
+- Launches, rolling runs and revved-out pulls save by themselves. Ordinary driving isn't saved: a start slower than about 3.6 seconds
+  to 30 mph and 10.5 seconds to 60 mph doesn't count as a launch. History keeps the last 40 runs and 20 pulls.
+- Open a run or a pull and press **Delete** to remove just that one. Your next best time takes its place.
+- The results are in the link itself. The page ([`docs/run`](docs/run)) doesn't send them anywhere. No location is in it.
+- Runs saved before 1.7.0 have no intake air, ethanol or tune with them. What isn't known is left out.
+- The dyno is an estimate. Compare pulls in the same gear, on the same road, with the same weight set.
+
 ## Bring over your old history
 
 If you used the separate apps before, the Store item **Performance: bring over old history** copies their runs, pulls,
@@ -115,7 +134,7 @@ files and never changes them. The code is in [`kit/history-import`](kit/history-
 
 - **Reading only.** Performance never writes to a control unit. The Live and Ethanol pages stop asking the engine computer when
   you leave them. The home screen reads the intake air, ethanol content and fuel level while it shows, and the Logger reads while it records.
-  With the engine off, the home screen asks the engine computer for nothing. All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
+  The run and dyno pages read the intake air and ethanol while they show. With the engine off, these pages and the home screen ask the engine computer for nothing. All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
 - **Engine support.** Knock and per-cylinder timing are read only from the DME8FF engine computers (G-series B48, B58, S58 and
   some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
   doesn't answer is left out and listed at the bottom of the page.
