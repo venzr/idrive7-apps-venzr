@@ -84,6 +84,8 @@ class Watch {
     get now() { return this.entry && this.phase !== 'done' ? this.entry : null; }
 
     _state(n) {
+        // (switched off, said a moment after the engine stopped: what this start has is kept now)
+        if (n !== undefined && n !== 10 && !this.starts.on && this.phase === 'run' && this.entry) this._keep();
         if (n !== undefined && n <= 3) { if (!this.parkedAt) this.parkedAt = moment(); return; }
         // back in the car after it stood: the next start is a new one, and so is the voltage before it (started from
         // outside, the engine runs already: that start goes on)
@@ -201,7 +203,7 @@ class Watch {
             if (this.phase === 'rest') { if (c.rest === null && g.v < CHARGING_V) c.rest = g.v; } else if (this.turned && asked - this.turned < CRANK_MS) c.crank = c.crank === null ? g.v : Math.min(c.crank, g.v);
         }
         if (this.phase === 'run' && this.runN < RUN_AT.length && asked - this.ran >= RUN_AT[this.runN]) { this.runN++; if (isNum(g.v)) c.runs.push(g.v); if (this.runN === RUN_AT.length) this._keep(); }
-        if (this.entry && this.phase === 'run' && (isNum(g.v) || isNum(g.soh)) && this.turned && !this.runN) this.dirty = true;
+        const e = this.entry; if (e && ((isNum(c.rest) && e.rest === null) || (isNum(c.crank) && e.crank === null) || (isNum(c.soh) && e.soh === null))) this.dirty = true;
     }
     /** what is known by now, into the list */
     _put() {

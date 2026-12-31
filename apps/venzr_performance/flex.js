@@ -41,6 +41,7 @@ const byKey = (key) => SOURCES.filter((s) => s.key === key)[0] || null;
 const { plan, unitOf, toUnit, toLitres } = require('./blend');
 const { History } = require('./history');
 const { TankLearner } = require('./tank');
+const Feed = require('./feed');
 const { Fills } = require('./fills');
 
 const W = 1600, H = 520;
@@ -53,7 +54,7 @@ const { Position } = require('./position');
 const PG = require('./pullguard');
 const parkedWatch = require('./kit/parked').watch;
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
-const LOOK_MS = 50 * 1000, LOOK_EVERY_MS = 10 * 60 * 1000;         // the fuel level without the screen: how long, how often while driving
+const LOOK_MS = 50 * 1000, LOOK_EVERY_MS = 5 * 60 * 1000;          // the fuel level without the screen: how long, how often while driving
 const MARKS = [10, 30, 50, 85];
 const NRC = { 0x11: 'service not supported', 0x12: 'not supported', 0x13: 'wrong length', 0x22: 'conditions not correct',
     0x31: 'not supported (out of range)', 0x33: 'access denied', 0x7F: 'not in this session' };
@@ -172,8 +173,8 @@ module.exports = {
             log, onFill: (f) => {
                 if (demo()) return;
                 // (in litres really in the tank)
-                const size = tankSize(), real = (l) => (size === null ? l : learner.amount(l, size).l), g = { at: f.at, from: real(f.from), to: real(f.to) };
-                stations.fill(Object.assign({}, g, { pos: parked.moving() ? null : position.fix(10 * 60000) }));
+                const size = tankSize(), real = (l) => (size === null ? l : learner.amount(l, size).l), g = { at: f.at, from: real(f.from), to: real(f.to), small: f.small };
+                if (!f.small) stations.fill(Object.assign({}, g, { pos: parked.moving() ? null : position.fix(10 * 60000) }));
                 if (manual()) { fills.fill(g); put = null; }
                 redraw();
             },
@@ -209,7 +210,7 @@ module.exports = {
         /* ---------- the fuel in the tank (the cluster's, when the car sends it) ---------- */
         let tankLive = null, tankT = 0, handL = null;
         // (the instrument cluster is only talked to while this screen shows: in the background it disturbs other apps)
-        let kombiSub = null, onScreen = false, looking = 0, lookedAt = 0, rpmAt = 0;
+        let kombiSub = null, onScreen = false, looking = 0, lookedAt = 0, rpmAt = 0, fellAt = 0, off = false;
         const watchKombi = (screen) => {
             onScreen = screen; const on = onScreen || !!looking;
             if (!on) { if (kombiSub) { const w = kombiSub; kombiSub = null; w.then((r) => r && r.shutdown && r.shutdown()).catch(() => {}); } return; }
@@ -230,9 +231,10 @@ module.exports = {
         // start and now and then on the way, or a tank that was driven down and filled unseen would pass for the old fuel
         setInterval(() => {
             const now = Date.now(), runs = now - rpmAt < 15000 && !demo() && !panic;
-            if (onScreen) lookedAt = now;
-            if (looking) { if (!runs || now - looking > LOOK_MS) { looking = 0; watchKombi(onScreen); } return; }
-            if (!runs) { if (now - rpmAt > 60000) lookedAt = 0; return; }
+            if (onScreen) { if (runs && now - fellAt > 60000) { fellAt = now; learner.fallen(now); } lookedAt = now; }
+            if (looking) { if (!runs || now - looking > LOOK_MS) { if (runs) learner.fallen(now); looking = 0; watchKombi(onScreen); } return; }
+            if (!runs) { if (now - rpmAt > 60000) { lookedAt = 0; learner.stopped(off); off = true; } return; }
+            off = false;
             if (now - lookedAt > (lookedAt ? LOOK_EVERY_MS : 0)) { looking = now; lookedAt = now; watchKombi(onScreen); }
         }, 5000);
         const tankNow = () => {
@@ -333,6 +335,8 @@ module.exports = {
         /* ---------- reading: only while the screen shows, and never during Stop all ---------- */
         let shown = false, timer = null, panic = false, busy = false;
         // the Performance menu shows E%: only that is read then (no tyres, tank level, intake air, search or Pull Guard)
+        // (the ignition off: the engine unit may sleep)
+        const resting = Feed.of(ctx).resting;
         let glance = false, wokeAt = 0;
         if (ctx.onPanic) ctx.onPanic((on) => { panic = !!on; if (panic) { if (guard.active) guard.end(Date.now()); link.cancel(); log.info('Stop all: not reading'); } else if ((shown || glance) && !timer && !busy) timer = setTimeout(tick, 0); });
         async function tick() {
@@ -345,7 +349,7 @@ module.exports = {
             if (link.silent(DME) && Date.now() - wokeAt > 30000) { wokeAt = Date.now(); link.wake(DME); }
             try {
                 // (during a pull the link is Pull Guard's)
-                if (!demo() && !guard.active && (shown || !ctx.menuQuiet())) {
+                if (!demo() && !guard.active && !resting() && (shown || !ctx.menuQuiet())) {
                     if (sensor() !== 'no') await reader.poll();
                     // between looks: the finder's candidates read again (live ones show themselves)
                     // the Find page shows every candidate's value now, also once one is found
@@ -404,7 +408,7 @@ module.exports = {
             // (for Live: the car's own level as litres in the tank)
             const tankOf = (l) => { const s = tankSize(); return s === null ? l : learner.amount(l, s).l; };
             if (asking()) return { value: null, todo: 'set it up', tank, tankOf };
-            if (r && r.manual && (fills.pending() || !fills.known)) return { value: null, todo: fills.pending() ? 'you filled up' : 'set it', tank, tankOf };
+            if (r && r.manual && (fills.pending() || !fills.known)) return { value: null, todo: fills.pending() ? (fills.pending().small ? 'added fuel?' : 'you filled up') : 'set it', tank, tankOf };
             // doubt: not read for a minute, or every source says 0 % (a tune that keeps the sensor's reading to itself)
             return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()),
                 at: r.at, hand: !!r.manual, zero: !r.demo && !r.manual && zeroOnly(), tank, tankOf } : { value: null, tank, tankOf };
@@ -445,7 +449,8 @@ module.exports = {
                 : x.state === 'bad' ? 'bootmod3\'s E% address holds no percentage.' : null;
         };
         const setManual = () => { settings.set('source', 'manual'); return render(); };
-        const stepE = (by) => () => { fills.done(); setHandE(Math.round(num('manualE', 10)) + by); return render(); };
+        const answered = () => { if (fills.pending()) learner.settle(); fills.done(); put = null; };
+        const stepE = (by) => () => { answered(); setHandE(Math.round(num('manualE', 10)) + by); return render(); };
 
         /* ---------- Ethanol ---------- */
         let span = 1;               // the chart: the last day, or the days of the setting
@@ -462,7 +467,7 @@ module.exports = {
         /** What the E% now says about itself, under it: [text, warn, what to do about it] */
         function noteOn(r) {
             if (r && r.demo) return ['Sample data', false];
-            if (r && r.manual && fills.pending()) return ['You filled up: open Fill-up and enter what went in.', true, 'step'];
+            if (r && r.manual && fills.pending()) return [fills.pending().small ? 'Did you add fuel? Open Fill-up and say so.' : 'You filled up: open Fill-up and enter what went in.', true, 'step'];
             if (sensor() === 'no') return [fills.known ? 'Set by hand: no ethanol sensor' : 'Is this what is in the tank? Set it by hand.', !fills.known, 'step'];
             if (r && r.manual) { const c = reader.current(); return c && c.value > 0 && Date.now() - c.at < 60000 ? ['The car now reports E' + Math.round(c.value) + '. Use that?', false, 'step'] : ['Set by hand to match ' + gauge(), false, 'step']; }
             if (ramOff()) return [ramOff() + ' Open Sensor, then Find.', true];
@@ -558,6 +563,10 @@ module.exports = {
         /** After a fill-up, the E% set by hand: what was pumped, from the pump or the receipt */
         function drawWent(cv, t, x, w, B, f, tank, nowE, e85E, pumpE) {
             const u = unit(), dec = u.dec, one = u.key === 'gal' ? 0.1 : 1, big = u.key === 'gal' ? 1 : 5, r1 = (v) => Math.round(v * 10) / 10;
+            if (f.small) {
+                return drawAsk(cv, t, x, w, B, 'Did you add fuel?', ['The fuel level is about ' + toUnit(f.to - f.from, u).toFixed(dec) + ' ' + u.name + ' higher than before you parked.', 'Parking on a hill can do that too.'],
+                    [{ label: 'No', key: 'went-no', run: () => { answered(); return render(); } }, { label: 'Yes', key: 'went-yes', primary: true, run: () => { fills.sure(); return render(); } }]);
+            }
             if ((!put || put.key !== u.key) && f.e85 > 0) {
                 // the mix was looked at before: was it pumped, or only gas after all?
                 const go = (e, p) => () => { put = { key: u.key, e85: r1(toUnit(e, u)), pump: r1(toUnit(p, u)) }; return render(); }, n = (l) => toUnit(l, u).toFixed(dec);
@@ -582,7 +591,7 @@ module.exports = {
                 : sum.toFixed(dec) + ' ' + u.name + ' in all. The fuel level agrees.', x + 26, B - 108, 23, w - 52, much || off ? t.warn : t.dim);
             G.button(cv, t, x + 20, B - 92, w - 40, 72, 'Save: now E' + Math.round(e), () => {
                 log.info('fill-up entered: ' + put.e85 + ' + ' + put.pump + ' ' + u.name + ', the level rose ' + rose.toFixed(1) + ', E' + nowE + ' -> E' + e);
-                fills.done(); put = null; handE = true; setHandE(e);
+                answered(); handE = true; setHandE(e);
                 return render();
             }, { key: 'went-save', busy: much, primary: !much, color: much ? undefined : G.GO });
         }
@@ -615,10 +624,10 @@ module.exports = {
                 if (plus) G.button(cv, t, right - bw, my - bh / 2, bw, bh, '+', plus, { key: key + '+' });
             };
             const setL = (by) => () => { handL = tank.l === null ? Math.round((size || 60) / 4) : Math.max(0, Math.min(size || 150, tank.l + by)); return render(); };
-            const setE = (by) => { const go = step('manualE', by, 0, 100, 10); return () => { const first = !knownE; handE = true; fills.know(); if (went) { fills.done(); put = null; } return first ? render() : go(); }; };
+            const setE = (by) => { const go = step('manualE', by, 0, 100, 10); return () => { const first = !knownE; handE = true; fills.know(); if (went) answered(); return first ? render() : go(); }; };
             row(0, 'In the tank now', (tank.demo ? 'sample data' : tank.live ? (tank.exact ? pct(tank) + ' full' : 'the car\'s own number') : tank.l === null ? 'not from the car, set it' : 'set by hand') + (size === null ? '' : ', holds ' + vol(size)), tank.full ? 'Full' : tank.l === null ? '--' : vol(tank.l) + ' ' + u.name,
                 tank.live ? null : setL(-stepL), tank.live ? null : setL(stepL), 'fill-l');
-            row(1, 'Ethanol now', !noE && !r.manual ? (r.demo ? 'sample data' : 'from the car') : knownE ? 'set by hand' : went ? 'changed: you filled up' : 'not from the car, set it', knownE ? 'E' + Math.round(nowE) : '--',
+            row(1, 'Ethanol now', !noE && !r.manual ? (r.demo ? 'sample data' : 'from the car') : knownE ? 'set by hand' : went ? (went.small ? 'did you add fuel?' : 'changed: you filled up') : 'not from the car, set it', knownE ? 'E' + Math.round(nowE) : '--',
                 byHand ? setE(-1) : null, byHand ? setE(1) : null, 'fill-e');
             row(2, 'What you want', 'your target blend', 'E' + target, step('target', -5, 0, 100, 30), step('target', 5, 0, 100, 30), 'fill-target');
             row(3, 'The station\'s E85', 'see the pump: often 70 to 85', 'E' + e85, step('e85Share', -5, 50, 85, 85), step('e85Share', 5, 50, 85, 85), 'fill-e85');

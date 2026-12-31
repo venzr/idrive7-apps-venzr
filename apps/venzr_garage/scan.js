@@ -9,6 +9,7 @@
  *   s.again   what goes on is a clear, or the scan that follows it
  *   s.count, s.message, s.result    units answered so far; a line for the page; { cleared, of, back: [addr], failed: [{ addr, why }], silent: [addr] } after a clear
  *   s.first(addr, code)   { at, back }: when it was first found; back: it was cleared and has come again
+ *   s.unsure(addr)        its faults were cleared, but no scan has come through since
  *   s.fresh   the last scan is of this drive: its "now" is now;   s.stop(on)   Stop all: nothing more is sent
  *   s.why()               why nothing can be done now, or null;   s.onChange
  * The only thing here that changes the car is clear(): nothing else is ever written.
@@ -37,6 +38,8 @@ class Scanner {
     }
     get busy() { return this.phase !== 'idle'; }
     faults() { return this.last ? [].concat(...this.last.units.map((u) => u.faults.map((f) => Object.assign({ addr: u.addr }, f)))) : []; }
+    /** cleared, and not scanned again since */
+    unsure(addr) { return !!this.last && Array.isArray(this.last.cleared) && this.last.cleared.indexOf(addr) >= 0; }
     _key(addr, code) { return hex(addr) + ':' + T.norm(code); }
     first(addr, code) { const h = this.history[this._key(addr, code)]; return isObj(h) ? h : null; }
 
@@ -160,6 +163,8 @@ class Scanner {
             this.log.info('cleared ' + cleared.length + ' of ' + targets.length + ' units');
             const h = this.history, at = Clock.wall(Date.now());
             targets.forEach((u) => { if (cleared.indexOf(u.addr) >= 0) u.faults.forEach((f) => { const q = h[this._key(u.addr, f.code)]; if (isObj(q)) q.cleared = at; }); });
+            // (saved now: the car may be switched off before the new scan)
+            if (cleared.length) { this.last.cleared = cleared; this._save('fault_history.json', h); this._save('faults.json', this.last); }
             // the units need a moment before they answer again; then the scan, by itself
             this.phase = 'settling'; this.message = ''; this._tell();
             await wait(SETTLE_MS);

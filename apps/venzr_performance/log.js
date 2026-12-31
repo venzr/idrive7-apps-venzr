@@ -67,7 +67,7 @@ module.exports = {
     async start(ctx) {
         const { ui, settings, log } = ctx;
         const us = () => settings.get('speedUnit') === 'mph';
-        const { link, reader, need, speed, raw, carNow, demo, says } = Feed.of(ctx);
+        const { link, reader, need, speed, raw, carNow, demo, says, resting } = Feed.of(ctx);
         const book = new Logbook({ dir: path.join(ctx.dataDir, 'logs'), log,
             space: (cb) => execFile('df', ['-kP', ctx.dataDir], { timeout: 5000 }, (e, out) => { const m = e ? null : /\s(\d+)\s+\d+%\s/.exec(String(out).split('\n')[1] || ''); cb(m ? Number(m[1]) / 1024 : null); }) });
 
@@ -120,12 +120,12 @@ module.exports = {
             rec = { cols, mi }; heardAt = Date.now(); rate = [];
         }
         function step() {
-            const now = Date.now(), quiet = !demo() && (link.parked || !link.available || reader.quiet());
+            const now = Date.now(), quiet = !demo() && (link.parked || resting() || !link.available || reader.quiet());
             // started: once every value has come, or is known not to (a few seconds at most)
             if (starting && !quiet && (now - starting > SETTLE_MS || wanted().every((k) => reader.state(k) !== 'asking'))) begin();
             if (starting && now - starting > SETTLE_MS * 2) { starting = 0; book.message = 'Not started: ' + (says() || 'nothing was read'); sync(); }
             if (!book.on) return;
-            if (link.parked && !demo()) { finish('the car is off'); return; }
+            if ((link.parked || resting()) && !demo()) { finish('the car is off'); return; }
             if (quiet) { if (now - heardAt > QUIET_MS) finish('the engine computer stopped answering'); return; }
             heardAt = now;
             if (demo()) line();

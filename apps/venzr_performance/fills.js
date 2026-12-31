@@ -8,8 +8,9 @@
  *   const f = new Fills(file, { log, now }).load()
  *   f.planned({ e85, pump, l })   litres the Fill-up page asks for now, with l in the tank (kept, to have them ready after
  *                                 the fill-up; not replaced while the fuel goes in)
- *   f.fill({ from, to })          a fill-up was seen: litres before and after it;  f.rise(to)  the level climbed on after it
+ *   f.fill({ from, to, small })   a fill-up was seen: litres before and after it; small: it may not have been one;  f.rise(to)  the level climbed on after it
  *   f.pending()                   { at, from, to, e85, pump } : asked about it (e85, pump: litres to start from), or null
+ *   f.sure()                      a small one was one
  *   f.done()                      answered
  *   f.known, f.know()             the E% set by hand was somebody's choice, not the number the app starts with
  *   Fills.after({ now, nowE, e85, pump, e85E, pumpE })   the tank's E% with now litres in it, e85 + pump of them just added
@@ -46,11 +47,12 @@ class Fills {
     fill(f) {
         const rise = f.to - f.from, p = this.plan, sum = p ? p.e85 + p.pump : 0;
         const mine = p && Math.abs(this.now() - p.at) < PLAN_MS && Math.abs(sum - rise) <= Math.max(3, rise * NEAR);
-        this.open = { at: this.now(), from: f.from, to: f.to, e85: mine ? p.e85 : 0, pump: mine ? p.pump : rise };
+        this.open = { at: this.now(), from: f.from, to: f.to, e85: mine ? p.e85 : 0, pump: mine ? p.pump : rise, small: f.small === true };
         this.save();
         if (this.log) this.log.info('fill-up: ' + f.from.toFixed(1) + ' to ' + f.to.toFixed(1) + ' l, ' + (mine ? 'as planned?' : 'no plan'));
     }
-    rise(to) { if (this.open && to > this.open.to) this.fill({ from: this.open.from, to }); }
+    rise(to) { if (this.open && to > this.open.to) this.fill({ from: this.open.from, to, small: false }); }
+    sure() { if (this.open) { this.open.small = false; this.save(); } }
     pending() { return this.open; }
     done() { if (this.open) { this.open = null; this.plan = null; this.save(); } }
     know() { if (!this.known) { this.known = true; this.save(); } }

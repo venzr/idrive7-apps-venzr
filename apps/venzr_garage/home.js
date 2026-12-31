@@ -13,7 +13,7 @@ const verdictColour = (t, key) => ({ good: GO, watch: t.warn, charge: t.warn, ba
 
 /** What asks for attention: [{ text, bad }] */
 function todo(o) {
-    const out = [], F = o.scanner.faults().filter((f) => f.status & 3), v = o.watch.verdict(), due = o.service.list().filter((x) => x.s.state === 'due').length, soon = o.service.list().filter((x) => x.s.state === 'soon').length;
+    const out = [], F = o.scanner.faults().filter((f) => f.status & 3 && !o.scanner.unsure(f.addr)), v = o.watch.verdict(), due = o.service.list().filter((x) => x.s.state === 'due').length, soon = o.service.list().filter((x) => x.s.state === 'soon').length;
     if (F.length) out.push({ text: F.length + (F.length === 1 ? ' active fault' : ' active faults') + (o.scanner.fresh ? '' : ' at last scan'), bad: true });
     if (v.key === 'bad' || v.key === 'watch' || v.key === 'charge') out.push({ text: 'battery: ' + v.word.toLowerCase(), bad: v.key === 'bad' });
     if (due) out.push({ text: due + (due === 1 ? ' service due' : ' services due'), bad: true });
@@ -29,10 +29,10 @@ function draw(cv, t, o, go) {
     const h1 = Math.round(room * 0.175), h3 = Math.round(room * 0.3), h2 = room - h1 - h3, y2 = top + h1 + GAP, y3 = y2 + h2 + GAP, base = top + h1 / 2 + 14;
 
     // along the top: what asks for attention, and the car now
-    const T = todo(o), head = !T.length ? (!scanner.last ? 'Run a first scan' : scanner.last.few ? 'Scan again with ignition on' : 'Nothing needs attention') : T.length === 1 ? T[0].text.charAt(0).toUpperCase() + T[0].text.slice(1) : T.length + ' things to look at';
+    const T = todo(o), head = !T.length ? (!scanner.last ? 'Run a first scan' : scanner.last.cleared && !scanner.busy ? 'Cleared. Scan again to check' : scanner.last.few ? 'Scan again with ignition on' : 'Nothing needs attention') : T.length === 1 ? T[0].text.charAt(0).toUpperCase() + T[0].text.slice(1) : T.length + ' things to look at';
     G.card(cv, X0, top, X1 - X0, h1, undefined, t.sel);
     let x = X0 + 22; x += G.slashes(cv, t, x, top + h1 / 2 - 12, 24) + 18;
-    cv.circle(x + 8, base - 13, 9, !T.length ? (scanner.last && !scanner.last.few ? GO : t.dim) : T.some((q) => q.bad) ? t.crit : t.warn);
+    cv.circle(x + 8, base - 13, 9, !T.length ? (scanner.last && !scanner.last.few && !scanner.last.cleared ? GO : t.dim) : T.some((q) => q.bad) ? t.crit : t.warn);
     G.put(cv, head, x + 28, base - 3, 34, 400, t.text, { font: 'bold' });
     const v12 = watch.live.at && Date.now() - watch.live.at < 10 * 60000 ? watch.live.v.toFixed(1) : null;
     [[v12 !== null ? v12 : isNum(car.soc) ? String(Math.round(car.soc)) : '--', v12 !== null ? 'V' : '% battery', 690], [U.temp(car.oil), U.tempUnit() + ' oil', 930], [U.temp(car.coolant), U.tempUnit() + ' coolant', 1120], [U.temp(car.outside), U.tempUnit() + ' outside', 1350]].forEach(([v, u, r]) => {
@@ -42,12 +42,12 @@ function draw(cv, t, o, go) {
     // faults
     const w1 = 760, b = y2 + h2 - 30; let c = tone('fault');
     G.card(cv, X0, y2, w1, h2, 0.09, c); badge(cv, 'fault', X0 + 54, y2 + 48, 34, c); cv.text('Fault Scanner', X0 + 104, y2 + 62, 42, t.text, { font: 'bold' });
-    const F = scanner.faults(), on = F.filter((f) => f.status & 3).length, L = scanner.last;
+    const F = scanner.faults(), on = F.filter((f) => f.status & 3 && !scanner.unsure(f.addr)).length, L = scanner.last;
     G.put(cv, scanner.busy ? 'Working now' : L ? 'Scanned ' + U.when(L.at).replace(/^T/, 't') : '', X0 + w1 - 24, y2 + 58, 23, 300, t.dim, { align: 'right' });
     if (L) {
         G.big(cv, t, X0 + 28, b, String(F.length), F.length === 1 ? 'fault stored' : 'faults stored', 88, F.length || L.few ? t.text : GO);
         cv.fillRect(X0 + 330, b - 82, 1, 90, white(0.18));
-        [[on ? on + (scanner.fresh ? ' active on this drive' : ' active at last scan') : 'None active', on ? t.warn : L.few ? t.dim : GO, 1], [(F.length - on) + ' from the past', t.dim], [L.units.length + (L.few ? ' of ' + L.most : '') + ' control units answered', L.few ? t.warn : t.dim]].forEach(([s, k, strong], i) => {
+        [[on ? on + (scanner.fresh ? ' active on this drive' : ' active at last scan') : 'None active', on ? t.warn : L.few ? t.dim : GO, 1], [scanner.last.cleared ? 'You cleared them, not checked yet' : (F.length - on) + ' from the past', t.dim], [L.units.length + (L.few ? ' of ' + L.most : '') + ' control units answered', L.few ? t.warn : t.dim]].forEach(([s, k, strong], i) => {
             cv.circle(X0 + 366, b - 68 + i * 33, 6, k); cv.text(s, X0 + 384, b - 60 + i * 33, 25, strong ? t.text : t.dim, strong ? { font: 'bold' } : undefined);
         });
     } else { cv.text('Not scanned yet', X0 + 28, b - 34, 38, t.text, { font: 'bold' }); cv.text('Open it to check every control unit in the car', X0 + 28, b + 2, 25, t.dim); }

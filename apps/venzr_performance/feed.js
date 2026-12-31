@@ -11,10 +11,12 @@
  *   feed.raw(key)    the value now (°C, kPa, bar ...), or null;   feed.carNow()   the car's own signals
  *   feed.speed()     { ms: how long a request takes, direct: the direct link's state, or null when it is off }
  *   feed.demo()      sample values are shown;   feed.says()   why nothing is read, or null
+ *   feed.resting()   the ignition has been off for REST_MS and the engine doesn't turn: nothing is asked, the engine unit may sleep
  * Without a need nothing is asked.
  */
 const Car = require('./kit/car');
 const { onParked } = require('./plausible');
+const { watchCondition } = require('./kit/condition');
 const G = require('./look');
 const { ReadOnlyDiag } = require('./kit/readonly-diag');
 const TwinDme = require('./kit/twin_dme');
@@ -22,6 +24,7 @@ const { LiveReader } = require('./livereader');
 const { Direct } = require('./direct');
 
 const GAP_MS = 25, DIRECT_GAP_MS = 10;       // between two requests
+const REST_MS = 20000, TURNS_MS = 5000;
 const isNum = G.isNum, feeds = new WeakMap();
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,6 +34,10 @@ function create(ctx) {
     const link = new ReadOnlyDiag(signals, log);
     link.init().catch((e) => log.warn('live: diagnostic link: ' + e));
     onParked(signals, log, () => { delete car.live.oil; delete car.live.coolant; });
+    // (5: someone in the car, the ignition off. Started from outside the engine may run all the same)
+    let offAt = 0;
+    watchCondition(signals, log, (n) => { offAt = n <= 5 ? offAt || Date.now() : 0; }, { strict: true });
+    const resting = () => !!offAt && Date.now() - offAt > REST_MS && !(car.live.rpm > 0 && Date.now() - car.lastCar < TURNS_MS);
     const reader = new LiveReader(link, { twin: new TwinDme(link, { dataDir: ctx.dataDir, log }), log });
     const needs = new Map();
     let running = false, wasOff = false, logging = false, stopped = false;
@@ -63,7 +70,7 @@ function create(ctx) {
         if ((k === 'oil' || k === 'coolant') && isNum(d[k])) return d[k];
         return demo() ? sample(k) : reader.get(k);
     }
-    const says = () => (demo() ? 'Sample data' : stopped ? 'Stopped by Stop all' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : link.silent(0x12) || reader.quiet() ? 'The engine computer is not answering. Is the ignition on?' : null);
+    const says = () => (demo() ? 'Sample data' : stopped ? 'Stopped by Stop all' : !link.available ? 'Waiting for the car\'s diagnostic link' : link.parked ? 'The car is off' : resting() ? 'The ignition is off' : link.silent(0x12) || reader.quiet() ? 'The engine computer is not answering. Is the ignition on?' : null);
 
     async function run() {
         if (running) return;
@@ -72,8 +79,8 @@ function create(ctx) {
             while (needs.size) {
                 const now = Array.from(needs).map(([id, fn]) => ({ id, fn, q: fn() }));
                 const tell = (what) => now.forEach((n) => { if (n.q[what] && needs.get(n.id) === n.fn) n.q[what](); });
-                if (demo() || stopped || !link.available || link.parked) {
-                    wasOff = wasOff || link.parked;
+                if (demo() || stopped || !link.available || link.parked || resting()) {
+                    wasOff = wasOff || link.parked || resting();
                     reader.want([], false);
                     tell('idle');
                     await wait(demo() ? 120 : 500);
@@ -102,7 +109,7 @@ function create(ctx) {
         direct.kick();
         run();
     }
-    return { link, reader, need, speed, raw, carNow, demo, says };
+    return { link, reader, need, speed, raw, carNow, demo, says, resting };
 }
 
 function SAMPLE(k, g, wave) {

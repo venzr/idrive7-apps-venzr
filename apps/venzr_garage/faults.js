@@ -15,7 +15,7 @@ function wrap(cv, s, size, w, n, opt) {
     if (out.length > n) { out.length = n; let l = out[n - 1]; while (l && cv.textWidth(l + ' ...', size, opt) > w) l = l.slice(0, -1); out[n - 1] = l.trim() + ' ...'; }
     return out;
 }
-const kind = (t, f, fresh) => (!(f.status & 3) ? ['From the past', t.dim] : [!fresh ? 'Active at last scan' : f.status & 1 ? 'Active now' : 'On this drive', t.warn]);
+const kind = (t, f, fresh, unsure) => (unsure ? ['Cleared', t.dim] : !(f.status & 3) ? ['From the past', t.dim] : [!fresh ? 'Active at last scan' : f.status & 1 ? 'Active now' : 'On this drive', t.warn]);
 
 module.exports = function faultsPage(o) {
     const { scanner: S, car, U, kick } = o, lists = [G.list(), G.list(), G.list()];
@@ -40,7 +40,7 @@ module.exports = function faultsPage(o) {
     };
 
     function side(cv, t, B) {
-        const lw = 340, F = S.faults(), L = S.last, on = F.some((f) => f.status & 3);
+        const lw = 340, F = S.faults(), L = S.last, on = F.some((f) => f.status & 3 && !S.unsure(f.addr));
         G.card(cv, 24, 48, lw, B - 48, undefined, S.busy ? t.sel : !L ? undefined : F.length ? (on ? t.warn : undefined) : L.few ? undefined : GO);
         if (S.busy) {
             const n = NOW[S.phase];
@@ -59,7 +59,7 @@ module.exports = function faultsPage(o) {
     }
 
     function faultCard(cv, t, f, x, y, w, whole) {
-        const [s, c] = kind(t, f, S.fresh), q = T.fault(f.addr, f.code), h = 136, unit = T.unit(f.addr), sw = cv.textWidth(s, 25, { font: 'bold' });
+        const [s, c] = kind(t, f, S.fresh, S.unsure(f.addr)), q = T.fault(f.addr, f.code), h = 136, unit = T.unit(f.addr), sw = cv.textWidth(s, 25, { font: 'bold' });
         G.card(cv, x, y, w, h, undefined, f.status & 3 ? t.warn : undefined); cv.roundRect(x, y + 14, 6, h - 28, 3, c);
         const us = G.fit(cv, unit, 27, w - sw - 240, { font: 'bold' });
         const uw = cv.text(unit, x + 28, y + 42, us, t.text, { font: 'bold' }); cv.text(f.code, x + 28 + uw + 18, y + 42, 25, t.dim, { font: 'num' }); cv.text(s, x + w - 24, y + 42, 25, c, { font: 'bold', align: 'right' });
@@ -69,13 +69,13 @@ module.exports = function faultsPage(o) {
     }
 
     function details(cv, t, f, x, w, B) {
-        const [s, c] = kind(t, f, S.fresh), q = T.fault(f.addr, f.code), h = S.first(f.addr, f.code);
+        const [s, c] = kind(t, f, S.fresh, S.unsure(f.addr)), q = T.fault(f.addr, f.code), h = S.first(f.addr, f.code);
         G.card(cv, x, 48, w, B - 48, undefined, c === t.dim ? undefined : c);
         G.heading(cv, t, T.unit(f.addr), x + 24, 92, 32); cv.text(f.code, x + w - 24, 92, 32, t.dim, { font: 'num', align: 'right' });
         let y = 140; wrap(cv, q.text || 'There is no text for this code. Search the web for "' + f.code + '" with your model.', 30, w - 48, 4, { font: 'bold' }).forEach((l) => { cv.text(l, x + 24, y, 30, t.text, { font: 'bold' }); y += 38; });
         if (q.text && !q.sure) { cv.text('This text may be for another type of control unit.', x + 24, y, 22, t.dim); y += 34; }
         y += 6;
-        [[S.fresh ? 'Now' : 'Last scan', !S.fresh && f.status & 3 ? 'It was active. Press Scan again to see how it is now' : s === 'Active now' ? 'Active: the control unit sees the problem right now' : f.status & 2 ? 'It failed on this drive, but is fine at the moment' : 'Stored from an earlier drive, not seen on this one'],
+        [[S.fresh ? 'Now' : 'Last scan', S.unsure(f.addr) ? 'You cleared it. Press Scan again to see if it came back' : !S.fresh && f.status & 3 ? 'It was active. Press Scan again to see how it is now' : s === 'Active now' ? 'Active: the control unit sees the problem right now' : f.status & 2 ? 'It failed on this drive, but is fine at the moment' : 'Stored from an earlier drive, not seen on this one'],
             ['Warning light', f.status & 0x80 ? 'This fault asks for a warning light' : 'None asked for'],
             ['First found', h ? U.when(h.at) + (h.back ? '.  It was cleared and came back' : '') : 'On this scan']].forEach(([l, v]) => { cv.text(l, x + 24, y, 25, t.dim); G.put(cv, v, x + 210, y, 25, w - 234, t.text); y += 38; });
         if (ignorable(f.code)) cv.text('BMW says this one can be ignored.', x + 24, y + 6, 25, GO, { font: 'bold' });
@@ -91,7 +91,8 @@ module.exports = function faultsPage(o) {
             open = null;
             let y = 48;
             const few = !S.busy && S.last && S.last.few && ['Only ' + S.last.units.length + ' of ' + S.last.most + ' control units answered. Turn the ignition on and scan again.', t.warn];
-            const say = (r && r[1] !== GO ? r : few) || r || (!S.busy && S.message ? [S.message, t.warn] : S.why() ? [S.why(), t.dim] : null);
+            const left = !S.busy && !r && S.last && S.last.cleared && ['You cleared these. Press Scan again to see if anything came back.', t.warn];
+            const say = (r && r[1] !== GO ? r : left || few) || r || (!S.busy && S.message ? [S.message, t.warn] : S.why() ? [S.why(), t.dim] : null);
             if (say) { G.status(cv, t, x, y, w, 62, say[0], say[1]); y += 62 + GAP; }
             if (S.again) return G.empty(cv, t, x, y, w, B - y, S.phase === 'scanning' ? 'Scanning again' : NOW[S.phase][0], S.phase === 'clearing' ? ['When it is done, it scans again by itself.', 'Leave the ignition on.'] : ['Checking if anything came back.', 'Leave the ignition on.']);
             if (!S.last) return G.empty(cv, t, x, y, w, B - y, S.busy ? 'Scanning' : 'No scan yet', S.busy ? ['Every control unit in the car is being asked.'] : ['Press Scan with the ignition on.', 'It asks every control unit in the car for stored faults.']);
