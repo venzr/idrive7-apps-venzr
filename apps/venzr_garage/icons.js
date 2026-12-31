@@ -12,7 +12,6 @@ const ICONS = {
         cv.line(x - 8, y - 32, x - 8, y + 8, 7, c); cv.arc(x - 8, y + 20, 8, 14, 0, 360, c); cv.circle(x - 8, y + 20, 6, c);
         [-24, -10, 4].forEach((d) => cv.line(x + 8, y + d, x + 26, y + d, 5, withAlpha(c, 0.7)));
     },
-    live(cv, x, y, c) { cv.arc(x, y + 8, 28, 34, 240, 480, c); cv.line(x, y + 8, x + 16, y - 10, 6, c); cv.circle(x, y + 8, 6, c); },
 };
 /** the same shapes, k times the size around x, y */
 function small(cv, x, y, k) {

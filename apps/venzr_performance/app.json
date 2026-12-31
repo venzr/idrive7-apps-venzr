@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.7.3",
+  "version": "1.8.0",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -22,15 +22,18 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs",
+      "statusOilDipstick2": "rs",
       "statusVehiclePartType": "rs"
     },
     "de.bmw.infotainment.vehicle.CDS2": {
       "statusLongitudinalAccelerationMassCenter": "rs",
-      "statusLateralAccelerationMassCenter": "rs"
+      "statusLateralAccelerationMassCenter": "rs",
+      "statusYawVelocityVehicle": "rs"
     },
     "de.bmw.infotainment.vehicle.CDS": {
       "statusEngineSpeed2": "rs",
-      "statusEngineTemperature": "rs"
+      "statusEngineTemperature": "rs",
+      "statusBattery2": "rs"
     },
     "de.bmw.infrastructure.VehicleInformation": {
       "_optional": "the engaged gear: upshifts then come from the rpm",
@@ -55,8 +58,17 @@
       "statusActualValueTorque2": "rs",
       "statusFESVehicleDynamicSwitchHMI": "rs"
     },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "_optional": "Live: the car's pressure unit, which the tire pressures come in",
+      "statusNewCurrentUnitsStatusExt": "rs"
+    },
+    "de.bmw.chassis.SteeringAngle": {
+      "_optional": "Live: the steering wheel's angle",
+      "ActualSteeringAngleDriver": "s"
+    },
     "de.bmw.infotainment.vehicle.TPMS": {
-      "_optional": "Send Check: tyre pressures against the car's own targets",
+      "_optional": "Send Check: tyre pressures against the car's own targets; Live: the tires",
+      "statusTyreTemperature": "rs",
       "statusTyrePressure": "rs",
       "statusTargetTyrePressure": "rs"
     },
@@ -67,8 +79,10 @@
       "rawPositionData": "rs"
     },
     "de.bmw.infotainment.KombiIF": {
-      "_optional": "the fuel in the tank for the fill-up planner (set by hand without it)",
-      "statusRangeTankStatus": "rs"
+      "_optional": "the fuel in the tank for the fill-up planner (set by hand without it); Live: range, trip and averages",
+      "statusRangeTankStatus": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusBordcomputerTravelData": "rs"
     }
   },
   "config": {

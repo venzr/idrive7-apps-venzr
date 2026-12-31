@@ -10,7 +10,7 @@
  *   topSpeed(list)                the highest of these speeds, a single wrong one left out
  *   hardPull(result)              the same for rolling windows that begin at everyday speeds
  *   guard(signals)                the codes a car sends for "no value yet" (just under the one for "invalid"), and anything as far off, reach
- *                                 every page as "invalid": 636 mph or 403 \u00b0F of oil otherwise
+ *                                 every page as "invalid": 636 mph or 403 \u00b0F of oil otherwise; an empty message reaches none
  */
 const { watchCondition, isParked } = require('./kit/condition');
 const G0 = 9.80665, MPH = 1.609344;
@@ -77,7 +77,7 @@ function guard(signals) {
     const was = signals && signals.watch;
     if (typeof was !== 'function' || was.sane) return;
     const watch = function (iface, instance, handlers, ...rest) {
-        const h = {}; Object.keys(handlers || {}).forEach((k) => { h[k] = typeof handlers[k] === 'function' ? (v, ...more) => handlers[k](sane(v), ...more) : handlers[k]; });
+        const h = {}; Object.keys(handlers || {}).forEach((k) => { h[k] = typeof handlers[k] === 'function' ? (v, ...more) => (v && typeof v === 'object' ? handlers[k](sane(v), ...more) : undefined) : handlers[k]; });
         return was.call(signals, iface, instance, h, ...rest);
     };
     watch.sane = true; signals.watch = watch;

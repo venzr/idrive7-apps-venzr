@@ -7,7 +7,8 @@
  *      the G series: apps/live_data/useful.js and its DME8FF_R table, from BMW's SGBD), so no other unit is asked it:
  *      an older one may keep something else under the same number
  *   f: the standard OBD value as an identifier (22 F4xx: several fit in one request);  p: the same with OBD service 01
- *   t, at, k, o: type, first byte after the identifier, value = raw * k + o;  bad: a raw value that means "no value"
+ *   t, at, k, o: type, first byte after the identifier, value = raw * k + o;  bad: a raw value that means "no value";
+ *   len: the answer's whole length, where there is more in it than this value
  * Values are kept in °C, bar, kPa, %, °, V, Nm and kg/h. min .. max: outside it the answer isn't believed. slow: every 2 s is enough.
  */
 const c40 = { t: 'u8', k: 1, o: -40 };
@@ -61,12 +62,15 @@ const TYPES = {};
 ['0F1D20', '0F1D22', '0F1D24', '0F1D26'].forEach((x) => { TYPES[x] = 'DME_BX8'; });
 TYPES['0F28E0'] = 'DME9FF_R'; TYPES['0F2E00'] = 'DME98_R';
 
-const LEN = { u8: 1, s8: 1, u16: 2, s16: 2 };
+Object.assign(READ, require('./livemore'));
+
+const LEN = { u8: 1, s8: 1, u16: 2, s16: 2, u32: 4 };
 /** A candidate's value from the bytes after its identifier, or null. */
 function value(q, r, data) {
     const at = q.at || 0, n = LEN[q.t];
     if (data.length < at + n) return null;
-    let raw = n === 2 ? data[at] * 256 + data[at + 1] : data[at];
+    let raw = 0;
+    for (let i = 0; i < n; i++) raw = raw * 256 + data[at + i];
     if (raw === q.bad) return null;
     if (q.t === 's8' && raw > 127) raw -= 256;
     if (q.t === 's16' && raw > 32767) raw -= 65536;

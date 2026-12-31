@@ -2,7 +2,7 @@
   "id": "venzr_garage",
   "title": "Garage",
   "description": "Fault scanner, 12 V battery health, your own service list and warm-up in one app",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "vendor": "custom",
   "loggingId": "VZ02",
   "iconGlyph": "wrench",

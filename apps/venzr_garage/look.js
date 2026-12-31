@@ -18,7 +18,7 @@ const { withAlpha } = require('./kit/canvas');
 const GO = '#2fd27a';
 const X0 = 24, X1 = 1576, TOP = 48, GAP = 14, R = 10;
 const white = (a) => withAlpha('#ffffff', a);
-const TONES = { battery: 0, live: 1, fault: 2, warm: 2, service: 3 };
+const TONES = { battery: 0, fault: 2, warm: 2, service: 3 };
 
 /** The theme's M colours: light blue, blue (lighter than the stripe's, which is too dark for a line on black), red, white. */
 function tone(t, tool) {

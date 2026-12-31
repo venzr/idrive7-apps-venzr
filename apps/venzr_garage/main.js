@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Garage - the car's health behind one tile, in Performance's look: Fault Scanner, Battery, Service and Warm-Up (Live
- * Data is to come).
+ * Garage - the car's health behind one tile, in Performance's look: Fault Scanner, Battery, Service and Warm-Up.
+ * (Live values are in Performance.)
  *
  * car.js keeps what the car sends by itself, batt.js the battery's readings around each start, warm.js the
  * temperatures and the drives: all work with or without the

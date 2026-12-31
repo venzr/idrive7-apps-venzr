@@ -10,7 +10,7 @@
  *   r.ms                     how long a request takes, about (null: not known yet)
  *   await r.round()          one round: what isn't known yet asked one at a time, the rest up to 8 in a request
  *   r.get(key)               the value, or null (not read, or too old)
- *   r.state(key)             'ok', 'asking' or 'none' (this car doesn't give it)
+ *   r.state(key)             'ok', 'asking' or 'none' (this car doesn't give it: so until it does, also while it is asked again)
  *   r.misfires               { counts: [per cylinder], at } or null;  r.misState: 'asking' / 'ok' / 'none'
  */
 const { split } = require('./kit/sgbd');
@@ -53,7 +53,7 @@ class LiveReader {
     /** What counted as "not from this car" while nothing answered is asked afresh. */
     _afresh() {
         this.lost = false;
-        Object.keys(this.ch).forEach((k) => { const c = this.ch[k]; if (c.state === 'none' && c.list.length) { c.state = 'asking'; c.i = 0; c.misses = 0; c.next = 0; } });
+        Object.keys(this.ch).forEach((k) => { const c = this.ch[k]; if ((c.state === 'none' || c.absent) && c.list.length) { c.state = 'asking'; c.absent = false; c.i = 0; c.misses = 0; c.next = 0; } });
         if (!this.mis.units) { this.misState = 'asking'; this.mis.next = 0; }
     }
     _heard() { this.heardAt = this.now(); this.missedAt = 0; if (this.lost) this._afresh(); }
@@ -63,7 +63,11 @@ class LiveReader {
     /** Asked, and nothing answered for a while. */
     quiet() { return this.missedAt > 0 && this.missedAt - this.heardAt > QUIET_MS; }
     get(key) { const c = this.ch[key]; return c && c.v !== null && this.now() - c.at < (c.r.slow && this.groups && this.ms > 150 ? SLOW_OLD_MS : OLD_MS) ? c.v : null; }
-    state(key) { const c = this.ch[key]; return c ? c.state : 'asking'; }
+    state(key) { const c = this.ch[key]; return !c ? 'asking' : c.absent ? 'none' : c.state; }
+    /** when it was last read */
+    readAt(key) { const c = this.ch[key]; return c ? c.at : 0; }
+    /** how many cylinders the engine unit counts misfires of, null: not asked yet */
+    get cylinders() { return this.mis.units ? this.mis.units.reduce((a, x) => a + x[1].length, 0) : null; }
 
     /** Which engine unit: BMW's own identifiers are only asked where they are known. No answer yet: asked again next time. */
     async _type() {
@@ -81,14 +85,14 @@ class LiveReader {
         const v = value(q, c.r, data);
         c.next = this.now() + (!c.r.slow ? 0 : this.groups && this.ms > 150 ? SLOW_LINK_MS : SLOW_MS);
         if (v === null) return false;
-        c.v = v; c.at = this.now(); c.state = 'ok'; c.misses = 0;
+        c.v = v; c.at = this.now(); c.state = 'ok'; c.misses = 0; c.absent = false;
         return true;
     }
     /** This candidate didn't give a value: the next one, and after the last a while later from the first again. */
     _next(c) {
         c.misses = 0; c.i++;
         if (c.i < c.list.length) { c.state = 'asking'; return; }
-        c.i = 0; c.state = 'none';
+        c.i = 0; c.state = 'none'; c.absent = true;
         // (over a slow link each try would leave a hole in the log, so one this car never gave is left alone for long)
         c.next = this.now() + (this.groups && this.ms > 150 && c.v === null ? AGAIN_LOG_MS : AGAIN_MS);
     }
@@ -121,7 +125,7 @@ class LiveReader {
 
     _timed(t0) { const d = this.now() - t0; this.ms = this.ms === null ? d : this.ms * 0.75 + d * 0.25; }
     /** How long a value's data is: seen, or for BMW's own identifiers known from its type. */
-    _len(q, did) { return this.lens[did] !== undefined ? this.lens[did] : q.b !== undefined ? LEN[q.t] : undefined; }
+    _len(q, did) { return this.lens[did] !== undefined ? this.lens[did] : q.b !== undefined ? q.len || LEN[q.t] : undefined; }
     /** Can it be asked together with others? */
     _joins(c) {
         const q = c.list[c.i], did = q.b === undefined ? q.f : q.b;
