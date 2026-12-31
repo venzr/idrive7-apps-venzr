@@ -109,7 +109,7 @@ const ROLLING_FROM = 16;        // km/h (10 mph): already moving, so not about t
 /* the cards along the bottom: the app (part), the page of it each one opens, its colour, its own number: [value, unit] */
 const TOOLS = [
     { id: 'ethanol', part: 'flex', page: 0, name: 'Ethanol', colour: 3, of: (o) => (o.fuel && G.isNum(o.fuel.value) ? [String(Math.round(o.fuel.value)), '% now', o.fuel.doubt] : null), none: 'Live E%' },
-    { id: 'fill', part: 'flex', page: 1, name: 'Fill-up', colour: 3, of: (o) => (o.fuel && o.fuel.tank ? [o.fuel.tank.text, o.fuel.tank.unit + ' left'] : null), none: 'E85 mix' },
+    { id: 'fill', part: 'flex', page: 1, name: 'Fill-up', colour: 3, of: (o) => (o.fuel && o.fuel.tank ? [o.fuel.tank.text, o.fuel.tank.full ? 'tank' : o.fuel.tank.unit + ' left'] : null), none: 'E85 mix' },
     { id: 'log', part: 'log', page: 0, name: 'Logger', colour: 0, of: (o) => { const l = o.engine.log; return !l ? null : l.on ? [clock(l.ms), 'recording', false, true] : l.saved ? [String(l.saved), l.saved === 1 ? 'log' : 'logs'] : null; }, none: 'For Datazap' },
     { id: 'gforce', part: 'gforce', page: 0, name: 'G-Force', colour: 1, of: (o) => { const r = o.read('gforce_records.json').comb; return r && r.v > 0 ? [r.v.toFixed(2), 'g best'] : null; }, none: 'Grip, peaks' },
     { id: 'replay', part: 'gforce', page: 3, name: 'Replay', colour: 2, of: (o) => { const l = o.read('recordings/index.json'); return l.length ? [String(l.length), 'saved'] : null; }, none: 'Recordings' },

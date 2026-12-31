@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -1005,7 +1005,7 @@
       "options": [
         [
           "auto",
-          "Auto (learned from the car's fuel level after a fill-up)"
+          "Auto (corrected from the car's fuel level)"
         ],
         [
           "manual",
@@ -1018,10 +1018,10 @@
     },
     {
       "key": "tankSize",
-      "label": "Tank size by hand (Auto: until learned)",
+      "label": "Tank size (Auto starts from this)",
       "type": "number",
       "unit": "l",
-      "default": 60,
+      "default": 59,
       "when": {
         "_mode": "flex",
         "volumeUnit": [
@@ -1052,10 +1052,10 @@
     },
     {
       "key": "tankSizeGal",
-      "label": "Tank size by hand (Auto: until learned)",
+      "label": "Tank size (Auto starts from this)",
       "type": "number",
       "unit": "gal",
-      "default": 15.9,
+      "default": 15.6,
       "when": {
         "_mode": "flex",
         "volumeUnit": [
@@ -1064,7 +1064,7 @@
       },
       "labels": {
         "13.2": "13.2 gal",
-        "15.6": "15.6 gal (G20, G80)",
+        "15.6": "15.6 gal (3 and 4 Series)",
         "15.9": "15.9 gal",
         "18": "18 gal",
         "21.9": "21.9 gal (G05)"

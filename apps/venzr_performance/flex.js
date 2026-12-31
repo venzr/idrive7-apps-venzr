@@ -9,8 +9,8 @@
  *   Ethanol   E% big, on a 0-100 bar with E10 / E30 / E50 / E85 marked; the target; the fuel in the tank; the
  *             last 24 hours
  *   Fill-up   how much E85 and pump fuel (93, ...) take a full tank to the target, from the E% measured now and
- *             the fuel in the tank, in litres or US gallons (setting). The tank's size: set by hand, or (Auto)
- *             learned from the fuel level the car reports after a fill-up (tank.js: the car reports no size)
+ *             the fuel in the tank, in litres or US gallons (setting). The tank's size: the setting's, or (Auto)
+ *             another when the fuel level the car reports shows it (tank.js: the car reports no size)
  *   History   E% over the last days (setting), lowest, highest
  *   Source    what each way of reading E% answered (DME identifier 550D, OBD-II PID 52), raw bytes included,
  *             and whether the DME lists PID 52 as supported: which one a tune fills differs, so this page says
@@ -72,11 +72,11 @@ module.exports = {
         /* ---------- volumes: kept in litres (as the car sends them), shown in the unit set ---------- */
         const unit = () => unitOf(settings.get('volumeUnit'));
         /** the tank's size set by hand, in litres (the setting of the unit in use) */
-        const tankSet = () => (unit().key === 'gal' ? toLitres(num('tankSizeGal', 15.9), unit()) : num('tankSize', 60));
-        /** where the size comes from: 'learned' (Auto, learned), 'waiting' (Auto, not learned yet: the setting), 'set' */
-        const tankSource = () => (settings.get('tankMode') === 'manual' ? 'set' : learner.size() ? 'learned' : 'waiting');
-        /** the tank's size in litres */
-        const tankSize = () => (tankSource() === 'learned' ? learner.size() : tankSet());
+        const tankSet = () => (unit().key === 'gal' ? toLitres(num('tankSizeGal', 15.6), unit()) : num('tankSize', 59));
+        /** the tank's size in litres (Auto: the one set, or another the car's own level shows) */
+        const tankSize = () => (settings.get('tankMode') === 'manual' ? tankSet() : learner.size(tankSet()));
+        /** where the size comes from: 'set' (by hand), 'auto' (the setting's, nobody chose it), 'learned' (Auto, from the car) */
+        const tankSource = () => (settings.get('tankMode') === 'manual' ? 'set' : tankSize() === tankSet() ? 'auto' : 'learned');
         /** litres as the unit's number, with its decimals ("15.9", "60") */
         const vol = (l) => toUnit(l, unit()).toFixed(unit().dec);
         const pumpName = () => PUMP_NAMES[settings.get('pumpName')] || PUMP_NAMES.pump;
@@ -153,9 +153,17 @@ module.exports = {
         const learner = new TankLearner(path.join(ctx.dataDir, 'tank.json'), {
             log, onFill: (f) => { if (!demo()) { stations.fill(Object.assign({}, f, { pos: parked.moving() ? null : position.fix(10 * 60000) })); redraw(); } },
         }).load();
+        // up to 1.8.0 the size started from 15.9 gal / 60 l, and the settings file keeps that: once to the new start, unless set by hand
+        const newStart = () => {
+            if (!learner.old || settings.get('tankMode') === 'manual') return;
+            if (num('tankSizeGal', 0) === 15.9) settings.set('tankSizeGal', 15.6);
+            if (num('tankSize', 0) === 60) settings.set('tankSize', 59);
+            learner.save();
+        };
+        newStart();
 
         // the old Flex Fuel's history was added to the files (oldhistory.js)
-        if (ctx.onHistory) ctx.onHistory({ save: () => history.flush(), load: () => { history.load(); stations.load(); learner.load(); guard.load(); finder.load(); useRam(); } });
+        if (ctx.onHistory) ctx.onHistory({ save: () => history.flush(), load: () => { history.load(); stations.load(); learner.load(); newStart(); guard.load(); finder.load(); useRam(); } });
 
         /* ---------- demo: no diagnostic link (the emulator), or asked for ---------- */
         const t0 = Date.now();
@@ -199,7 +207,10 @@ module.exports = {
         const tankNow = () => {
             const tank = tankSize();
             if (demo()) return { l: 24, live: true, demo: true };
-            if (isNum(tankLive) && Date.now() - tankT < 120000) return { l: Math.min(tankLive, tank), live: true };
+            if (isNum(tankLive) && Date.now() - tankT < 120000) {
+                const full = learner.full(tankLive, tank);          // (the car's level stops short of the tank's size)
+                return { l: full ? tank : tankLive, live: true, full };
+            }
             return { l: handL !== null ? handL : Math.round(tank / 4), live: false };
         };
 
@@ -358,7 +369,7 @@ module.exports = {
             }
         });
         ctx.share(() => {
-            const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: vol(tk.l), unit: unit().name } : null;
+            const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: tk.full ? 'Full' : vol(tk.l), unit: unit().name, full: !!tk.full } : null;
             // doubt: not read for a minute, or every source says 0 % (a tune that keeps the sensor's reading to itself)
             return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()),
                 at: r.at, hand: !!r.manual, zero: !r.demo && !r.manual && zeroOnly(), tank } : { value: null, tank };
@@ -446,7 +457,7 @@ module.exports = {
             /* right: against the target, the tank, and over time */
             const x = 24 + lw + G.GAP, w = G.X1 - x, tw = (w - G.GAP) / 2, th = 150, d = v === null ? null : Math.round(v - target);
             G.tile(cv, t, x, 48, tw, th, { label: 'Your target', value: String(target), unit: '%', sub: d === null ? null : Math.abs(d) <= 1 ? 'On target' : Math.abs(d) + ' % ' + (d > 0 ? 'above' : 'below'), subColor: d !== null && Math.abs(d) <= 3 ? G.GO : t.warn });
-            G.tile(cv, t, x + tw + G.GAP, 48, tw, th, { label: 'In the tank', value: vol(tank.l), unit: u, sub: 'of ' + vol(tankSize()), color: tank.live ? t.text : t.dim, tag: tank.live ? null : 'not from the car' });
+            G.tile(cv, t, x + tw + G.GAP, 48, tw, th, { label: 'In the tank', value: tank.full ? 'Full' : vol(tank.l), unit: tank.full ? null : u, sub: tank.full ? vol(tankSize()) + ' ' + u : 'of ' + vol(tankSize()), color: tank.live ? t.text : t.dim, tag: tank.live ? null : 'not from the car' });
             const cy = 48 + th + G.GAP, days = span === 1 ? 1 : num('historyDays', 30), from = Date.now() - days * DAY;
             const pts = (r && r.demo ? demoHistory(from) : history.since(from)).map((p) => [(p[0] - Date.now()) / DAY, p[1]]);
             G.card(cv, x, cy, w, B - cy);
@@ -474,7 +485,7 @@ module.exports = {
             const endU = mode === 'to' ? amount : mode === 'add' ? nowU + amount : sizeU;
             // (planned in the unit shown: its rounding is the unit's)
             const res = endU > nowU + 0.05 ? plan({ tank: endU, nowL: nowU, nowE, target, e85, pump, pumpName: pnIn })
-                : { room: 0, why: 'Already ' + nowU.toFixed(u.dec) + ' ' + u.name + ' in the tank' };
+                : { room: 0, why: tank.full ? 'The tank is full' : 'Already ' + nowU.toFixed(u.dec) + ' ' + u.name + ' in the tank' };
             const step = (k, by, lo, hi, d) => () => { settings.set(k, Math.max(lo, Math.min(hi, num(k, d) + by))); return render(); };
 
             /* left: what you have and want */
@@ -489,7 +500,7 @@ module.exports = {
                 if (minus) G.button(cv, t, right - 2 * bw - 10, my - bh / 2, bw, bh, '-', minus, { key: key + '-' });
                 if (plus) G.button(cv, t, right - bw, my - bh / 2, bw, bh, '+', plus, { key: key + '+' });
             };
-            row(0, 'In the tank now', (tank.demo ? 'sample data' : tank.live ? 'from the car' : 'estimate, set it here') + ', holds ' + vol(size), vol(tank.l) + ' ' + u.name,
+            row(0, 'In the tank now', (tank.demo ? 'sample data' : tank.live ? 'from the car' : 'estimate, set it here') + ', holds ' + vol(size), tank.full ? 'Full' : vol(tank.l) + ' ' + u.name,
                 tank.live ? null : () => { handL = Math.max(0, tank.l - stepL); return render(); }, tank.live ? null : () => { handL = Math.min(size, tank.l + stepL); return render(); }, 'fill-l');
             row(1, 'Ethanol now', r && !r.manual ? (r.demo ? 'sample data' : 'from the car') : 'set by hand', 'E' + Math.round(nowE),
                 byHand ? step('manualE', -1, 0, 100, 10) : null, byHand ? step('manualE', 1, 0, 100, 10) : null, 'fill-e');
@@ -516,7 +527,7 @@ module.exports = {
             const over = endU > sizeU + 0.05;
             G.put(cv, over ? 'That is more than your ' + amt(sizeU) + ' tank: check the amount' : !res.reachable ? res.why
                 : 'With E85 only: E' + Math.round(res.e85Only) + '.  With ' + pnIn + ' only: E' + Math.round(res.pumpOnly) + '.', x + 26, by + 26, 23, w - 52, over || !res.reachable ? t.warn : t.dim);
-            G.put(cv, src === 'learned' ? 'Tank size learned from the car' : src === 'set' ? 'Tank size set in Settings' : 'Tank size is from Settings until a fill-up is seen', x + 26, by + 60, 21, w - (src === 'learned' ? 200 : 52), t.dim);
+            G.put(cv, src === 'learned' ? 'Tank size worked out from the car' : src === 'set' ? 'Tank size set in Settings' : 'Not ' + amt(sizeU) + '? Set your tank size in Settings', x + 26, by + 60, 21, w - (src === 'learned' ? 200 : 52), t.dim);
             if (src === 'learned') G.button(cv, t, G.X1 - 20 - 130, by + 34, 130, 40, 'Relearn', () => { learner.forget(); return render(); }, { key: 'tank-forget', confirm: true });
             G.status(cv, t, x + 20, B - 20 - 76, w - 40, 76, 'You end up at E' + Math.round(res.result), res.reachable ? G.GO : t.warn);
         }
