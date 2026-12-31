@@ -44,6 +44,8 @@ module.exports = {
             const id = k.slice(4), d = carNow();
             if (id === 'rpm' || id === 'speed') return isNum(d[id]) ? d[id] : null;
             if (id === 'gear') return d.stage === 'P' || d.stage === 'R' || d.stage === 'N' ? d.stage : d.gear > 0 ? (d.stage || 'D') + d.gear : d.gear === -1 ? 'R' : d.stage || null;
+            // (the fuel: what is in the tank, not the car's own number, which stops short of a full one)
+            if (id === 'tank') { const l = car.get(id), f = l !== null && ctx.peek ? ctx.peek('flex') : null; return f && f.tankOf ? f.tankOf(l) : l; }
             return car.get(id);
         }
         const beat = (x) => 0.5 + 0.5 * Math.sin(Date.now() / x);

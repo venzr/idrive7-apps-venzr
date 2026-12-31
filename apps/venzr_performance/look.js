@@ -181,7 +181,8 @@ function toggle(cv, t, x, y, w, h, title, note, on, run, key, off) {
 /* ---------- charts ---------- */
 /** As kit/gauges.js chart (same options), with larger figures. */
 function chart(cv, t, x, y, w, h, g) {
-    const x0 = g.xMin || 0, x1 = g.xMax === undefined ? 1 : g.xMax, y0 = g.yMin || 0, y1 = g.yMax === undefined ? 1 : g.yMax;
+    // (nothing between the ends, as a recording of one row has it: an axis all the same, else its steps never end)
+    const end = (from, to) => (to > from ? to : from + 1), x0 = g.xMin || 0, x1 = end(x0, g.xMax === undefined ? 1 : g.xMax), y0 = g.yMin || 0, y1 = end(y0, g.yMax === undefined ? 1 : g.yMax);
     const px = x + (g.padLeft || 58), pw = w - (g.padLeft || 58) - (g.padRight || 14), py = y + (g.padTop || 12), ph = h - (g.padTop || 12) - 34;
     const X = (v) => px + (v - x0) / (x1 - x0) * pw, Y = (v) => py + ph - (v - y0) / (y1 - y0) * ph;
     const ys = g.yStep || G.niceStep(y1 - y0, 4), xs = g.xStep || G.niceStep(x1 - x0, 5), F = 20;

@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -902,6 +902,29 @@
       }
     },
     {
+      "key": "flexSensor",
+      "label": "Ethanol (flex fuel) sensor",
+      "type": "choice",
+      "default": "ask",
+      "options": [
+        [
+          "ask",
+          "Ask me"
+        ],
+        [
+          "yes",
+          "Yes, the car has one"
+        ],
+        [
+          "no",
+          "No: I set the ethanol by hand"
+        ]
+      ],
+      "when": {
+        "_mode": "flex"
+      }
+    },
+    {
       "key": "source",
       "label": "Read E% from",
       "type": "choice",
@@ -929,7 +952,11 @@
         ]
       ],
       "when": {
-        "_mode": "flex"
+        "_mode": "flex",
+        "flexSensor": [
+          "ask",
+          "yes"
+        ]
       }
     },
     {
@@ -1291,10 +1318,7 @@
       "unit": "%",
       "default": 10,
       "when": {
-        "_mode": "flex",
-        "source": [
-          "manual"
-        ]
+        "_mode": "flex"
       },
       "steps": [
         0,

@@ -41,6 +41,7 @@ const byKey = (key) => SOURCES.filter((s) => s.key === key)[0] || null;
 const { plan, unitOf, toUnit, toLitres } = require('./blend');
 const { History } = require('./history');
 const { TankLearner } = require('./tank');
+const { Fills } = require('./fills');
 
 const W = 1600, H = 520;
 const PG_E = 0, PG_FILL = 1, PG_SRC = 3, PG_FIND = 4, PG_READY = 5, PG_PULL = 6, PG_ST = 7;
@@ -92,6 +93,7 @@ module.exports = {
         keepSize(null);
         /** litres as the unit's number, with its decimals ("15.9", "60") */
         const vol = (l) => toUnit(l, unit()).toFixed(unit().dec);
+        const pct = (tk) => Math.round(tk.part * 100) + '%';
         const pumpName = () => PUMP_NAMES[settings.get('pumpName')] || PUMP_NAMES.pump;
 
         /* ---------- the diagnostic link (reading only) and the reader ---------- */
@@ -114,7 +116,9 @@ module.exports = {
         ]));
         // (by hand: the DME is still asked, as Auto, so the Source page shows what it says)
         // the setting: 'auto', 'manual' or a source's key; anything else (a choice an older version had) is Auto
-        const sourceSet = () => { const s = settings.get('source'); return s === 'manual' || byKey(s) ? s : 'auto'; };
+        const sensor = () => settings.get('flexSensor');            // 'yes', 'no' or 'ask': not answered yet
+        // (no sensor: the E% the engine computer gives then isn't measured by anything, so it is never used)
+        const sourceSet = () => { const s = settings.get('source'); return sensor() === 'no' || s === 'manual' ? 'manual' : byKey(s) ? s : 'auto'; };
         // (by hand: the DME is still asked, as Auto, so the Source page shows what it says)
         const reader = new EthanolReader(read, { prefer: () => (sourceSet() === 'manual' ? 'auto' : sourceSet()), sources: SOURCES, looking: () => instead() && !RAM });
 
@@ -136,7 +140,7 @@ module.exports = {
         let findTimer = null, findPending = false;
         /** a scan soon after the value set by hand changed (the driver has just read the gauge) */
         function findSoon() {
-            if (!bm3() || RAM || settings.get('source') !== 'manual') return;
+            if (!bm3() || RAM || sensor() === 'no' || settings.get('source') !== 'manual') return;
             if (findTimer) clearTimeout(findTimer);
             findTimer = setTimeout(async () => {
                 findTimer = null;
@@ -164,10 +168,22 @@ module.exports = {
             currentLocation: gps('currentLocation'), rawPositionData: gps('rawPositionData'),
         }, log, { pollMs: 5000 }).then((r) => log.info('GPS ' + (r.error ? 'not available: ' + r.error : 'subscribed')));
         const learner = new TankLearner(path.join(ctx.dataDir, 'tank.json'), {
-            log, onFill: (f) => { if (!demo()) { stations.fill(Object.assign({}, f, { pos: parked.moving() ? null : position.fix(10 * 60000) })); redraw(); } },
+            log, onFill: (f) => {
+                if (demo()) return;
+                // (in litres really in the tank)
+                const size = tankSize(), real = (l) => (size === null ? l : learner.amount(l, size).l), g = { at: f.at, from: real(f.from), to: real(f.to) };
+                stations.fill(Object.assign({}, g, { pos: parked.moving() ? null : position.fix(10 * 60000) }));
+                if (manual()) { fills.fill(g); put = null; }
+                redraw();
+            },
+            onRise: (f) => { const size = tankSize(); if (!demo() && manual() && fills.pending()) { fills.rise(size === null ? f.to : learner.amount(f.to, size).l); put = null; } },
         }).load();
+        // what was pumped, asked after a fill-up when the E% is a number set by hand (fills.js)
+        const fills = new Fills(path.join(ctx.dataDir, 'fills.json'), { log }).load();
+        if (settings.get('source') === 'manual') fills.know();
+        let put = null;             // the answer being entered: { key (unit), e85, pump }
         // the old Flex Fuel's history was added to the files (oldhistory.js)
-        if (ctx.onHistory) ctx.onHistory({ save: () => history.flush(), load: () => { history.load(); stations.load(); learner.load(); guard.load(); finder.load(); useRam(); } });
+        if (ctx.onHistory) ctx.onHistory({ save: () => history.flush(), load: () => { history.load(); stations.load(); learner.load(); fills.load(); guard.load(); finder.load(); useRam(); } });
 
         /* ---------- demo: no diagnostic link (the emulator), or asked for ---------- */
         const t0 = Date.now();
@@ -210,10 +226,10 @@ module.exports = {
         };
         const tankNow = () => {
             const tank = tankSize();
-            if (demo()) return { l: 24, live: true, demo: true };
+            if (demo()) return { l: 24, live: true, demo: true, part: tank ? Math.min(1, 24 / tank) : null, exact: true };
             if (isNum(tankLive) && Date.now() - tankT < 120000) {
-                const full = learner.full(tankLive, tank);          // (the car's level stops short of the tank's size)
-                return { l: full ? tank : tankLive, live: true, full };
+                const l = learner.level(Date.now());
+                return Object.assign({ live: true }, learner.amount(l === null ? tankLive : l, tank));
             }
             return { l: handL, live: false };          // (null: nobody knows)
         };
@@ -319,7 +335,7 @@ module.exports = {
             try {
                 // (during a pull the link is Pull Guard's)
                 if (!demo() && !guard.active && (shown || !ctx.menuQuiet())) {
-                    await reader.poll();
+                    if (sensor() !== 'no') await reader.poll();
                     // between looks: the finder's candidates read again (live ones show themselves)
                     // the Find page shows every candidate's value now, also once one is found
                     if (bm3() && shown && page === PG_FIND && finder.status().count && (RAM || finder.status().count === 1)) await finder.watch({ peek: true });
@@ -373,15 +389,20 @@ module.exports = {
             }
         });
         ctx.share(() => {
-            const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: tk.full ? 'Full' : vol(tk.l), unit: unit().name, full: !!tk.full } : null;
+            const r = reading(), tk = tankNow(), tank = tk && tk.live ? { text: tk.full ? 'Full' : vol(tk.l), unit: unit().name + (tk.exact ? ' \u00b7 ' + pct(tk) : ''), full: !!tk.full, exact: !!tk.exact } : null;
+            // (for Live: the car's own level as litres in the tank)
+            const tankOf = (l) => { const s = tankSize(); return s === null ? l : learner.amount(l, s).l; };
+            if (asking()) return { value: null, todo: 'set it up', tank, tankOf };
+            if (r && r.manual && (fills.pending() || !fills.known)) return { value: null, todo: fills.pending() ? 'you filled up' : 'set it', tank, tankOf };
             // doubt: not read for a minute, or every source says 0 % (a tune that keeps the sensor's reading to itself)
             return r ? { value: r.value, demo: !!r.demo, doubt: Date.now() - r.at > 60000 || (!r.demo && !r.manual && zeroOnly()),
-                at: r.at, hand: !!r.manual, zero: !r.demo && !r.manual && zeroOnly(), tank } : { value: null, tank };
+                at: r.at, hand: !!r.manual, zero: !r.demo && !r.manual && zeroOnly(), tank, tankOf } : { value: null, tank, tankOf };
         });
         settings.onChange((k) => {
-            if (k === 'source') reader.reprobe();
+            if (k === 'source' || k === 'flexSensor') reader.reprobe();
             if (k === 'tune') { useRam(); if (!bm3() && page === PG_FIND) page = PG_SRC; reader.reprobe(); findSoon(); }
             if (k === 'tankSize' || k === 'tankSizeGal') { keepSize(k); entry = null; }
+            if (k === 'manualE') fills.know();
             if (k === 'manualE' || k === 'source') findSoon();
             if (k === 'interval' && timer) { clearTimeout(timer); timer = setTimeout(tick, 0); }
             redraw();
@@ -395,6 +416,10 @@ module.exports = {
             if (manual()) return { value: num('manualE', 10), source: 'MANUAL', at: Date.now(), manual: true };
             return reader.current();
         }
+        /** not answered yet whether there is a sensor: until then no E% of the car's is shown */
+        const asking = () => sensor() !== 'yes' && sensor() !== 'no' && !demo();
+        const setSensor = (v) => () => { if (v === 'yes' && settings.get('source') === 'manual') settings.set('source', 'auto'); handE = false; settings.set('flexSensor', v, 'user'); return render(); };
+        const setHandE = (e) => { fills.know(); settings.set('manualE', Math.max(0, Math.min(100, e))); };
         const fromText = (r) => (r.demo ? 'sample data (no diagnostic link)' : r.manual ? 'set by hand' : 'from ' + byKey(r.source).short);
         /** Every source that answered says 0 %: with a sensor fitted, the tune keeps its reading to itself (bootmod3
          * does; the DME's own identifiers then stay at 0). */
@@ -409,7 +434,7 @@ module.exports = {
                 : x.state === 'bad' ? 'bootmod3\'s E% address holds no percentage.' : null;
         };
         const setManual = () => { settings.set('source', 'manual'); return render(); };
-        const stepE = (by) => () => { settings.set('manualE', Math.max(0, Math.min(100, Math.round(num('manualE', 10)) + by))); return render(); };
+        const stepE = (by) => () => { fills.done(); setHandE(Math.round(num('manualE', 10)) + by); return render(); };
 
         /* ---------- Ethanol ---------- */
         let span = 1;               // the chart: the last day, or the days of the setting
@@ -426,6 +451,8 @@ module.exports = {
         /** What the E% now says about itself, under it: [text, warn, what to do about it] */
         function noteOn(r) {
             if (r && r.demo) return ['Sample data', false];
+            if (r && r.manual && fills.pending()) return ['You filled up: open Fill-up and enter what went in.', true, 'step'];
+            if (sensor() === 'no') return [fills.known ? 'Set by hand: no ethanol sensor' : 'Is this what is in the tank? Set it by hand.', !fills.known, 'step'];
             if (r && r.manual) { const c = reader.current(); return c && c.value > 0 && Date.now() - c.at < 60000 ? ['The car now reports E' + Math.round(c.value) + '. Use that?', false, 'step'] : ['Set by hand to match ' + gauge(), false, 'step']; }
             if (ramOff()) return [ramOff() + ' Open Sensor, then Find.', true];
             if (!r) {
@@ -437,8 +464,8 @@ module.exports = {
             return ['Live from the engine computer, ' + ago(Date.now() - r.at), false];
         }
         function drawEthanol(cv, t) {
-            const r = reading(), B = G.bottom(cv), lw = 620, H = B - 48, target = num('target', 30), tank = tankNow(), u = unit().name;
-            const c = G.tone(t, 'launch'), v = r ? r.value : null, [note, warn, act] = noteOn(r), mid = Math.round((B - 506) / 2);
+            const ask = asking(), r = ask ? null : reading(), B = G.bottom(cv), lw = 620, H = B - 48, target = num('target', 30), tank = tankNow(), u = unit().name;
+            const c = G.tone(t, 'launch'), v = r ? r.value : null, [note, warn, act] = ask ? ['Do you have an ethanol (flex fuel) sensor?', false, 'ask'] : noteOn(r), mid = Math.round((B - 506) / 2);
 
             /* left: E% */
             G.card(cv, 24, 48, lw, H, undefined, c);
@@ -451,18 +478,22 @@ module.exports = {
             if (v !== null && v > 0) { const fw = Math.max(26, bw * Math.min(100, v) / 100); G.slant(cv, bx, by, fw, 28, G.tone(t, 'rolling'), 10); G.slant(cv, bx, by, fw, 12, c, 4); G.slant(cv, bx + fw - 18, by, 18, 28, t.text, 10); }
             G.slant(cv, at(target) - 11, by - 8, 20, 44, G.tone(t, 'dyno'), 14);
             [0, 30, 50, 85].concat([10]).forEach((m) => cv.text('E' + m, at(m), by + 62, 22, t.dim, { align: m ? 'center' : 'left' }));
-            G.put(cv, note, 48, B - (act === 'hand' || act === 'step' ? 108 : 34), 23, lw - 48, warn ? t.warn : t.dim, { font: warn ? 'bold' : 'label' });
+            G.put(cv, note, 48, B - (act ? 108 : 34), 23, lw - 48, warn ? t.warn : t.dim, { font: warn ? 'bold' : 'label' });
             if (act === 'hand') G.button(cv, t, 48, B - 88, 260, 68, 'Set by hand', setManual, { key: 'to-manual' });
+            if (act === 'ask') {
+                G.button(cv, t, 48, B - 88, 280, 68, 'Yes', setSensor('yes'), { key: 'sensor-yes' });
+                G.button(cv, t, 344, B - 88, 280, 68, 'No', setSensor('no'), { key: 'sensor-no' });
+            }
             if (act === 'step') {
                 G.button(cv, t, 48, B - 88, 130, 68, '-', stepE(-1), { key: 'e-minus' });
                 G.button(cv, t, 192, B - 88, 130, 68, '+', stepE(1), { key: 'e-plus' });
-                G.button(cv, t, 336, B - 88, 288, 68, 'Use live reading', useLive, { key: 'e-live' });
+                if (sensor() !== 'no') G.button(cv, t, 336, B - 88, 288, 68, 'Use live reading', useLive, { key: 'e-live' });
             }
 
             /* right: against the target, the tank, and over time */
             const x = 24 + lw + G.GAP, w = G.X1 - x, tw = (w - G.GAP) / 2, th = 150, d = v === null ? null : Math.round(v - target);
             G.tile(cv, t, x, 48, tw, th, { label: 'Your target', value: String(target), unit: '%', sub: d === null ? null : Math.abs(d) <= 1 ? 'On target' : Math.abs(d) + ' % ' + (d > 0 ? 'above' : 'below'), subColor: d !== null && Math.abs(d) <= 3 ? G.GO : t.warn });
-            G.tile(cv, t, x + tw + G.GAP, 48, tw, th, { label: 'In the tank', value: tank.full ? 'Full' : tank.l === null ? null : vol(tank.l), unit: tank.full ? null : u, sub: tankSize() === null ? null : tank.full ? vol(tankSize()) + ' ' + u : 'of ' + vol(tankSize()), color: tank.live ? t.text : t.dim, tag: tank.live ? null : 'not from the car' });
+            G.tile(cv, t, x + tw + G.GAP, 48, tw, th, { label: 'In the tank', value: tank.full ? 'Full' : tank.l === null ? null : vol(tank.l), unit: tank.full ? null : u, sub: tankSize() === null || tank.l === null ? null : tank.full ? vol(tankSize()) + ' ' + u : tank.exact ? pct(tank) : 'of ' + vol(tankSize()), color: tank.live ? t.text : t.dim, tag: tank.live ? null : 'not from the car' });
             const cy = 48 + th + G.GAP, days = span === 1 ? 1 : num('historyDays', 30), from = Date.now() - days * DAY;
             const pts = (r && r.demo ? demoHistory(from) : history.since(from)).map((p) => [(p[0] - Date.now()) / DAY, p[1]]);
             G.card(cv, x, cy, w, B - cy);
@@ -513,11 +544,42 @@ module.exports = {
                 return render();
             }, { key: 'tank-save', busy: v === null, primary: v !== null, color: v === null ? undefined : G.GO });
         }
+        /** After a fill-up, the E% set by hand: what was pumped, from the pump or the receipt */
+        function drawWent(cv, t, x, w, B, f, tank, nowE, e85E, pumpE) {
+            const u = unit(), dec = u.dec, one = u.key === 'gal' ? 0.1 : 1, big = u.key === 'gal' ? 1 : 5, r1 = (v) => Math.round(v * 10) / 10;
+            if ((!put || put.key !== u.key) && f.e85 > 0) {
+                // the mix was looked at before: was it pumped, or only gas after all?
+                const go = (e, p) => () => { put = { key: u.key, e85: r1(toUnit(e, u)), pump: r1(toUnit(p, u)) }; return render(); }, n = (l) => toUnit(l, u).toFixed(dec);
+                return drawAsk(cv, t, x, w, B, 'You filled up. What went in?', ['The fuel level rose by about ' + n(f.to - f.from) + ' ' + u.name + '.', 'The mix was ' + n(f.e85) + ' ' + u.name + ' of E' + e85E + ' and ' + n(f.pump) + ' ' + u.name + ' of ' + (pumpName() === PUMP_NAMES.pump ? 'pump fuel' : pumpName()) + '.', 'You can correct the amounts on the next page.'],
+                    [{ label: 'Only ' + (pumpName() === PUMP_NAMES.pump ? 'pump fuel' : pumpName()), key: 'went-gas', run: go(0, f.to - f.from) }, { label: 'The E85 mix', key: 'went-mix', run: go(f.e85, f.pump) }]);
+            }
+            if (!put || put.key !== u.key) put = { key: u.key, e85: r1(toUnit(f.e85, u)), pump: r1(toUnit(f.pump, u)) };
+            const now = toUnit(tank.l, u), sum = put.e85 + put.pump, rose = toUnit(f.to - f.from, u), h = B - 48;
+            G.card(cv, x, 48, w, h);
+            cv.text('You filled up. What went in?', x + 26, 98, 34, t.text, { font: 'bold' });
+            G.put(cv, 'Use the gallons from the pump or your receipt.'.replace('gallons', u.key === 'gal' ? 'gallons' : 'liters'), x + 26, 132, 23, w - 52, t.dim);
+            const line = (k, label, y) => {
+                const bw = 74, bh = 56, gap = 8, x1 = G.X1 - 20 - 4 * bw - 3 * gap;
+                cv.text(label, x + 26, y + 24, 25, t.text, { font: 'bold' });
+                cv.text(put[k].toFixed(dec) + ' ' + u.name, x + 26, y + 56, 25, t.dim);
+                [-big, -one, one, big].forEach((d, i) => G.button(cv, t, x1 + i * (bw + gap), y, bw, bh, (d > 0 ? '+' : '-') + Math.abs(d), () => { put[k] = r1(Math.max(0, Math.min(200, put[k] + d))); return render(); }, { key: 'went-' + k + d }));
+            };
+            const y0 = 158, dy = Math.min(78, (h - 230) / 2);
+            line('e85', 'E' + e85E, y0); line('pump', pumpName(), y0 + dy);
+            const much = sum > now + (u.key === 'gal' ? 0.5 : 2), off = Math.abs(sum - rose) > (u.key === 'gal' ? 1.5 : 6), e = Math.round(Fills.after({ now: Math.max(now, sum), nowE, e85: put.e85, pump: put.pump, e85E, pumpE }) * 10) / 10;
+            G.put(cv, much ? 'That is more than the ' + now.toFixed(dec) + ' ' + u.name + ' in the tank. Check the amounts.' : off ? 'The fuel level rose by about ' + rose.toFixed(dec) + ' ' + u.name + '. Is ' + sum.toFixed(dec) + ' right?'
+                : sum.toFixed(dec) + ' ' + u.name + ' in all. The fuel level agrees.', x + 26, B - 108, 23, w - 52, much || off ? t.warn : t.dim);
+            G.button(cv, t, x + 20, B - 92, w - 40, 72, 'Save: now E' + Math.round(e), () => {
+                log.info('fill-up entered: ' + put.e85 + ' + ' + put.pump + ' ' + u.name + ', the level rose ' + rose.toFixed(1) + ', E' + nowE + ' -> E' + e);
+                fills.done(); put = null; handE = true; setHandE(e);
+                return render();
+            }, { key: 'went-save', busy: much, primary: !much, color: much ? undefined : G.GO });
+        }
         function drawFill(cv, t) {
-            const r = reading(), tank = tankNow(), size = tankSize(), u = unit(), pn = pumpName(), B = G.bottom(cv);
+            const ask = asking(), r = ask ? null : reading(), tank = tankNow(), size = tankSize(), u = unit(), pn = pumpName(), B = G.bottom(cv);
             const pnIn = pn === PUMP_NAMES.pump ? 'pump fuel' : pn;          // within a sentence
             // the E%: the car's, unless it has none or only a 0 that a tune may put there; then by hand
-            const zero = !!r && !r.demo && !r.manual && zeroOnly(), noE = !r || zero, knownE = !noE || handE;
+            const zero = !!r && !r.demo && !r.manual && zeroOnly(), noE = !r || zero, went = r && r.manual ? fills.pending() : null, knownE = (noE ? handE : !r.manual || r.demo || fills.known) && !went;
             const nowE = noE ? num('manualE', 10) : r.value, target = num('target', 30), e85 = num('e85Share', 85), pump = num('pumpShare', 10);
             // how much the tank holds once filled: full, to an amount, or what's in it plus an amount (in the unit shown;
             // not limited to the tank's size: what you choose is what's planned)
@@ -542,10 +604,10 @@ module.exports = {
                 if (plus) G.button(cv, t, right - bw, my - bh / 2, bw, bh, '+', plus, { key: key + '+' });
             };
             const setL = (by) => () => { handL = tank.l === null ? Math.round((size || 60) / 4) : Math.max(0, Math.min(size || 150, tank.l + by)); return render(); };
-            const setE = (by) => { const go = step('manualE', by, 0, 100, 10); return () => { const first = !knownE; handE = true; return first ? render() : go(); }; };
-            row(0, 'In the tank now', (tank.demo ? 'sample data' : tank.live ? 'from the car' : tank.l === null ? 'not from the car, set it' : 'set by hand') + (size === null ? '' : ', holds ' + vol(size)), tank.full ? 'Full' : tank.l === null ? '--' : vol(tank.l) + ' ' + u.name,
+            const setE = (by) => { const go = step('manualE', by, 0, 100, 10); return () => { const first = !knownE; handE = true; fills.know(); if (went) { fills.done(); put = null; } return first ? render() : go(); }; };
+            row(0, 'In the tank now', (tank.demo ? 'sample data' : tank.live ? (tank.exact ? pct(tank) + ' full' : 'the car\'s own number') : tank.l === null ? 'not from the car, set it' : 'set by hand') + (size === null ? '' : ', holds ' + vol(size)), tank.full ? 'Full' : tank.l === null ? '--' : vol(tank.l) + ' ' + u.name,
                 tank.live ? null : setL(-stepL), tank.live ? null : setL(stepL), 'fill-l');
-            row(1, 'Ethanol now', !noE && !r.manual ? (r.demo ? 'sample data' : 'from the car') : knownE ? 'set by hand' : 'not from the car, set it', knownE ? 'E' + Math.round(nowE) : '--',
+            row(1, 'Ethanol now', !noE && !r.manual ? (r.demo ? 'sample data' : 'from the car') : knownE ? 'set by hand' : went ? 'changed: you filled up' : 'not from the car, set it', knownE ? 'E' + Math.round(nowE) : '--',
                 byHand ? setE(-1) : null, byHand ? setE(1) : null, 'fill-e');
             row(2, 'What you want', 'your target blend', 'E' + target, step('target', -5, 0, 100, 30), step('target', 5, 0, 100, 30), 'fill-target');
             row(3, 'The station\'s E85', 'see the pump: often 70 to 85', 'E' + e85, step('e85Share', -5, 50, 85, 85), step('e85Share', 5, 50, 85, 85), 'fill-e85');
@@ -558,11 +620,16 @@ module.exports = {
                 return drawAsk(cv, t, x, w, B, 'Check your tank size', ['You entered ' + amt(sizeU) + '.', odd === 'small' ? 'Your car has shown ' + vol(learner.state().maxL) + ' ' + u.name + ' in the tank.' : 'Your fill-ups all stop at ' + vol(learner.state().maxL) + ' ' + u.name + '.', 'The wrong size gives you the wrong mix.'],
                     [{ label: sizeU.toFixed(u.dec) + ' is right', key: 'tank-agree', run: () => { learner.agree(size); return render(); } }, { label: 'Change it', key: 'tank-change', primary: true, run: () => { entry = { key: u.key, v: Math.round(sizeU * 10) / 10 }; return render(); } }]);
             }
+            if (ask) {
+                return drawAsk(cv, t, x, w, B, 'Do you have an ethanol sensor?', ['Also called a flex fuel sensor. It is an extra part in the fuel line.', 'Without one the car can\'t measure ethanol, so you set it by hand.', 'You can change this later in Settings.'],
+                    [{ label: 'Yes', key: 'sensor-yes', run: setSensor('yes') }, { label: 'No', key: 'sensor-no', run: setSensor('no') }]);
+            }
             if (tank.l === null) return drawAsk(cv, t, x, w, B, 'How much is in the tank?', ['No fuel level from the car yet.', 'Wait a moment, or set it on the left with - and +.'], []);
+            if (went) return drawWent(cv, t, x, w, B, went, tank, num('manualE', 10), e85, pump);
             if (!knownE) {
                 return drawAsk(cv, t, x, w, B, 'What ethanol is in the tank?', zero ? ['The car says 0 %. With a flex fuel tune that is often not real.', 'Set it on the left with - and +.', 'Only regular pump fuel in it is about E10.']
-                    : ['No ethanol reading from the car yet.', 'Wait a moment, or set it on the left with - and +.', 'Only regular pump fuel in it is about E10.'],
-                    [{ label: 'It\'s E' + Math.round(nowE), key: 'e-agree', run: () => { handE = true; return render(); } }]);
+                    : [r ? 'There is no sensor, so the mix goes by what you say.' : 'No ethanol reading from the car yet.', (r ? 'Set' : 'Wait a moment, or set') + ' it on the left with - and +.', 'Only regular pump fuel in it is about E10.'],
+                    [{ label: 'It\'s E' + Math.round(nowE), key: 'e-agree', run: () => { handE = true; fills.know(); return render(); } }]);
             }
             G.card(cv, x, 48, w, B - 48);
             G.segment(cv, t, x + 20, 64, w - 40, 54, [['full', 'Full tank'], ['to', 'Up to'], ['add', 'Add']].map(([m, label]) => ({ label, on: m === mode, run: set(m), key: 'mode-' + m })));
@@ -575,12 +642,13 @@ module.exports = {
                 y = 222;
             }
             const by = Math.max(y + 132, B - 20 - 76 - 96);
-            G.put(cv, 'Tank size ' + amt(sizeU), x + 26, by + 60, 21, w - 200, t.dim);
+            G.put(cv, 'Tank size ' + amt(sizeU) + (tank.live && !tank.exact ? '. The level gets exact once you fill the tank up' : ''), x + 26, by + 60, 21, w - 200, t.dim);
             G.button(cv, t, G.X1 - 20 - 130, by + 34, 130, 40, 'Change', () => { entry = { key: u.key, v: Math.round(sizeU * 10) / 10 }; return render(); }, { key: 'tank-change' });
             if (res.room <= 0) { cv.text(res.why || 'The tank is full', x + w / 2, 300, 30, t.dim, { align: 'center', font: 'bold' }); return; }
             const col = (cx, title, value, c) => { cv.text(title, cx, y + 8, 27, c, { font: 'bold' }); G.big(cv, t, cx - 2, y + 104, value, u.name, 96, t.text); };
             col(x + 26, '1. Add E85', res.e85L.toFixed(1), G.tone(t, 'launch'));
             col(x + 26 + (w - 40) / 2, '2. Then ' + pnIn, res.pumpL.toFixed(1), G.tone(t, 'rolling'));
+            if (r && r.manual && !tank.demo) fills.planned({ e85: toLitres(res.e85L, u), pump: toLitres(res.pumpL, u), l: tank.l });
             const over = endU > sizeU + 0.05;
             G.put(cv, over ? 'That is more than your ' + amt(sizeU) + ' tank: check the amount' : !res.reachable ? String(res.why).charAt(0).toUpperCase() + String(res.why).slice(1)
                 : 'With E85 only: E' + Math.round(res.e85Only) + '.  With ' + pnIn + ' only: E' + Math.round(res.pumpOnly) + '.', x + 26, by + 26, 23, w - 52, over || !res.reachable ? t.warn : t.dim);
@@ -595,6 +663,7 @@ module.exports = {
         function sensorState(t) {
             const cur = reader.current(), tried = SOURCES.filter((s) => reader.results[s.key]), live = cur && cur.value > 0 && Date.now() - cur.at < 60000;
             if (demo()) return { title: 'Sample data', color: t.warn, lines: ['No car connected, so this is only a demo.'] };
+            if (sensor() === 'no') return { title: 'No ethanol sensor', color: t.dim, have: true, lines: ['You told the app this car has none.', 'So the E% is the one you set, and the app keeps it', 'right by asking what you pumped after each fill-up.'] };
             if (live) return { title: 'Your sensor is being read', color: G.GO, value: 'E' + Math.round(cur.value), hand: false, auto: manual(),
                 lines: manual() ? ['You are using your own number, E' + Math.round(num('manualE', 10)) + '.', 'Switch to the live reading if it looks right.'] : ['Compare it with ' + gauge() + ' once.', 'If they match, there is nothing else to do.'] };
             if (!link.available) return { title: 'Waiting for the car', color: t.dim, lines: ['Turn the ignition on.', 'The engine computer doesn\'t answer while the car is off.'] };
@@ -618,7 +687,8 @@ module.exports = {
             if (st.value) cv.text(st.value, 24 + lw - 24, 197, 44, G.GO, { font: 'bold', align: 'right' });
             st.lines.forEach((l, i) => G.put(cv, l, 48, 252 + i * 36, 25, lw - 48, t.dim));
             const by = B - 20 - 68;
-            G.button(cv, t, 44, by, 220, 68, 'Check again', checkAgain, { key: 'probe' });
+            if (st.have) G.button(cv, t, 44, by, 320, 68, 'I have a sensor now', setSensor('yes'), { key: 'sensor-yes' });
+            else G.button(cv, t, 44, by, 220, 68, 'Check again', checkAgain, { key: 'probe' });
             if (st.hand && !manual()) G.button(cv, t, 278, by, 220, 68, 'Set by hand', () => { page = PG_E; return setManual(); }, { key: 'to-hand', primary: true });
             if (st.auto) G.button(cv, t, 278, by, 260, 68, 'Use live reading', useLive, { key: 'to-live', primary: true, color: G.GO });
             G.put(cv, 'Only reads. Close this app before you flash.', 48, by - 22, 21, lw - 48, t.dim);
@@ -628,8 +698,8 @@ module.exports = {
             const NAMES = { '550D': ['BMW\'s ethanol value', '550D'], OBD52: ['Standard OBD ethanol value', 'PID 52'], RAM: ['bootmod3\'s own memory', ''] };
             SOURCES.forEach((s, i) => {
                 const y = 48 + i * (h + G.GAP), res = reader.results[s.key], used = !demo() && !manual() && reader.using === s.key && res && res.state === 'ok' && res.value > 0;
-                let say = demo() ? ['Not asked, demo', t.dim] : ['Not asked yet', t.dim];
-                if (res) {
+                let say = demo() ? ['Not asked, demo', t.dim] : [sensor() === 'no' ? 'Not used' : 'Not asked yet', t.dim];
+                if (res && sensor() !== 'no') {
                     say = res.state === 'ok' ? (res.value > 0 ? [res.value + ' %', G.GO] : ['0 %', t.warn]) : res.state === 'refused' ? ['Not supported', t.dim] : res.state === 'none' ? ['No answer', t.warn]
                         : res.state === 'mismatch' ? ['Two copies disagree', t.warn] : ['Unexpected answer', t.warn];
                 }
