@@ -14,7 +14,7 @@ const Clock = require('./clock');
 const isNum = (x) => typeof x === 'number' && isFinite(x);
 const sc = (raw, f, o, bad) => (isNum(raw) && raw !== bad ? raw * f + o : null);
 const CBS_COLOURS = { DEFAULT: 0, RED: 1, YELLOW: 2, GREEN: 3, ORANGE: 4 };
-const made = new WeakMap(), OLD_MS = 10 * 60000, MOST_C = 170;
+const made = new WeakMap(), OLD_MS = 10 * 60000, MOST_C = 170, QUIET_MS = 1500;
 
 function walk(o, fn) {
     if (!o || typeof o !== 'object') return;
@@ -46,10 +46,17 @@ function create({ signals, log, engine }) {
     w('de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (x) => { const v = sc(x && x.speedVehicleCentreOfGravity, 0.015625, 0, 65535); if (v !== null && v < 500) { S.speed = v; S.seen = true; } }, ...(engine ? engine.handlers() : {}) });
     w('de.bmw.infotainment.drivingexcitement.FES', { statusActualValueTorque2: (x) => { const r = x && x.actualValueTorqueCrankshaft; S.torque = isNum(r) && r < 4094 ? r * 0.5 - 1023.5 : null; } });
     w('de.bmw.infrastructure.EnvironmentalInformation', { ExteriorTemperature: (x) => { degrees('outside', sc(x && x.temperatureExterior, 0.5, -40, 255)); } });
+    // the engine off: some cars stop sending its speed rather than saying 0, and the last one would stay. (Started from
+    // outside, the engine runs with the car still locked, and its speed keeps coming.)
+    let wait = null;
+    const stale = () => {
+        if (wait || !(S.state <= 7 && S.rpm > 0)) return;
+        wait = setTimeout(() => { wait = null; if (S.state <= 7 && S.rpm > 0 && Date.now() - S.rpmAt > QUIET_MS - 500) { S.rpm = 0; tell('rpm'); } else stale(); }, QUIET_MS);
+        if (wait.unref) wait.unref();
+    };
     watchCondition(signals, log, (n) => {
         S.state = n; void S.oil; void S.coolant; void S.outside;        // (old ones go before the engine starts)
-        // (the engine off: some cars stop sending its speed rather than saying 0, and the last one would stay)
-        if (n !== undefined && n <= 7 && S.rpm > 0) { S.rpm = 0; tell('rpm'); }
+        stale();
         tell('state');
     }, { strict: true });
 

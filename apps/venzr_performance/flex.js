@@ -53,6 +53,7 @@ const { Position } = require('./position');
 const PG = require('./pullguard');
 const parkedWatch = require('./kit/parked').watch;
 const HOUR = 3600 * 1000, DAY = 24 * HOUR;
+const LOOK_MS = 50 * 1000, LOOK_EVERY_MS = 10 * 60 * 1000;         // the fuel level without the screen: how long, how often while driving
 const MARKS = [10, 30, 50, 85];
 const NRC = { 0x11: 'service not supported', 0x12: 'not supported', 0x13: 'wrong length', 0x22: 'conditions not correct',
     0x31: 'not supported (out of range)', 0x33: 'access denied', 0x7F: 'not in this session' };
@@ -208,8 +209,9 @@ module.exports = {
         /* ---------- the fuel in the tank (the cluster's, when the car sends it) ---------- */
         let tankLive = null, tankT = 0, handL = null;
         // (the instrument cluster is only talked to while this screen shows: in the background it disturbs other apps)
-        let kombiSub = null;
-        const watchKombi = (on) => {
+        let kombiSub = null, onScreen = false, looking = 0, lookedAt = 0, rpmAt = 0;
+        const watchKombi = (screen) => {
+            onScreen = screen; const on = onScreen || !!looking;
             if (!on) { if (kombiSub) { const w = kombiSub; kombiSub = null; w.then((r) => r && r.shutdown && r.shutdown()).catch(() => {}); } return; }
             if (kombiSub) return;
             kombiSub = Promise.resolve(ctx.signals.watch('de.bmw.infotainment.KombiIF', '1', {
@@ -224,6 +226,15 @@ module.exports = {
             }, log, { pollMs: 10000 })).then((s) => { log.info('tank level ' + (s.error ? 'not available: ' + s.error : 'subscribed')); return s; },
                 (e) => { log.warn('tank level: ' + (e && e.message || e)); return null; });
         };
+        // but a fill-up is only seen against the level before it: without the screen it is looked at for a moment after each
+        // start and now and then on the way, or a tank that was driven down and filled unseen would pass for the old fuel
+        setInterval(() => {
+            const now = Date.now(), runs = now - rpmAt < 15000 && !demo() && !panic;
+            if (onScreen) lookedAt = now;
+            if (looking) { if (!runs || now - looking > LOOK_MS) { looking = 0; watchKombi(onScreen); } return; }
+            if (!runs) { if (now - rpmAt > 60000) lookedAt = 0; return; }
+            if (now - lookedAt > (lookedAt ? LOOK_EVERY_MS : 0)) { looking = now; lookedAt = now; watchKombi(onScreen); }
+        }, 5000);
         const tankNow = () => {
             const tank = tankSize();
             if (demo()) return { l: 24, live: true, demo: true, part: tank ? Math.min(1, 24 / tank) : null, exact: true };
@@ -269,7 +280,7 @@ module.exports = {
         }, log).then((s) => log.info('pull guard: engine torque ' + (s.error ? 'not available: ' + s.error : 'subscribed')));
         setInterval(() => guard.saveFull(), 5 * 60000);       // the full load it learns, kept now and then
         ctx.signals.watch('de.bmw.infotainment.vehicle.CDS', '1', {
-            statusEngineSpeed2: (v) => { const r = v && Number(v.actualValueRPMEngineCrankshaft); if (isNum(r) && r !== 65535) feedGuard({ rpm: r * 0.25 }); },
+            statusEngineSpeed2: (v) => { const r = v && Number(v.actualValueRPMEngineCrankshaft); if (isNum(r) && r !== 65535) { if (r * 0.25 > 400) rpmAt = Date.now(); feedGuard({ rpm: r * 0.25 }); } },
             // oil and coolant, as Warm-Up reads them (+ -48, 255 none): Send Check
             statusEngineTemperature: (v) => {
                 const o = v && v.temperatureEngineOilDrive, c = v && v.temperatureEngineDrive;

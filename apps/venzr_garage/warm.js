@@ -3,7 +3,7 @@
  * warm.js - is the engine ready to be driven hard, and what each drive did to it. From Warm-Up (apps/warmup), its estimate, rev
  * limit and cool-down kept; works with or without the screen, from what the car sends by itself: nothing is asked here.
  *
- *   const W = new Warm({ car, engine, settings, dir, log, trans })
+ *   const W = new Warm({ car, engine, settings, dir, log, trans, starts })
  *   W.now()      { key, word, why, eta (min), oil, coolant, trans (each { v, target, state, min }), limit, redline, cool }
  *                key: 'off' 'none' 'cold' 'ready' 'hot' 'cool';   state: 'none' 'off' 'ready' 'warming' 'stalled' 'high' 'hot'
  *   W.hist       this drive: [t (even ms), oil, coolant, trans] every 5 s, 20 minutes
@@ -21,16 +21,16 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** ms that only ever run on evenly, whatever the car does to its clock */
 const mono = () => { const h = process.hrtime(); return h[0] * 1000 + h[1] / 1e6; };
-const FILE = 'drives.json', KEEP = 120, RUN_RPM = 400;
+const FILE = 'drives.json', KEEP = 120;
 const JOIN_MS = 3 * 60000;                      // off for less than this: the same drive
-const SAVE_OFF_MS = 5000, SAVE_MS = 5 * 60000, MIN_S = 20, OIL_WAIT_MS = 30000;
+const FIRST_SAVE_MS = 60000, SAVE_MS = 5 * 60000, MIN_S = 20, OIL_WAIT_MS = 30000;
 const COLD_C = 40, COOLANT_C = 75;              // a cold start; coolant counts as warm
 const HIGH = { oil: 120, coolant: 110, trans: 110 }, HOT = { oil: 135, coolant: 118, trans: 125 };
 // it warms up ever slower towards what it settles at (deg C); the share of what is left that a minute takes, driving and standing, until enough is measured
 const END = { oil: 100, coolant: 95, trans: 85 }, TYPICAL = { oil: [0.09, 0.04], coolant: [0.18, 0.08], trans: [0.06, 0.02] };
 const AT = { oil: 1, coolant: 2, trans: 3 };
 const HARD_RPM = 3800, HARD_KW = 90, GENTLE_RPM = 2800, GENTLE_KW = 40, COOL_MIN = 30, COOL_MAX = 180;
-const OVER_MS = 400, FASTEST_KMH = 420, STEP_KMH = 60, SILENT_MS = 60000, JUMP_C = 15, LEAST = 0.15;
+const OVER_MS = 400, FASTEST_KMH = 420, STEP_KMH = 60, JUMP_C = 15, LEAST = 0.15;
 
 /** The rev limit for the oil's temperature: the cold limit up to 30 deg C, climbing to the redline when it is warm. */
 function limitFor(oil, target, cold, red) {
@@ -55,13 +55,15 @@ class Warm {
         this.drives = (d && Array.isArray(d.drives) ? d.drives : []).map(clean).filter(Boolean).slice(-KEEP);
         this.cur = null; this.hist = []; this.last = mono(); this._coolReset();
         o.car.on((what) => { if (what === 'rpm') this._rpm(o.car.rpm); });
+        // (switched off: saved within the 2 s that the head unit leaves its apps)
+        o.starts.listen({ stop: () => this._tick(), slept: (ms) => { const c = this.cur; if (!c) return; if (c.at === null) c.at = this.record().at - Math.round(ms); if (!c.offAt) { c.offAt = Clock.moment(); c.dirty = true; } this._end(); } });
         const t = setInterval(() => this._tick(), 1000); if (t.unref) t.unref();
         process.on('exit', () => { if (this.cur && this.cur.dirty) this._save(); });
     }
     get target() { return { oil: this.o.settings.get('warmOil') || 80, coolant: COOLANT_C, trans: this.o.settings.get('warmTrans') || 60 }; }
     get redline() { return this.o.engine.redline(); }
     limit(oil) { return limitFor(oil, this.target.oil, this.o.engine.value('coldLimit', { diesel: 3000, petrol: 3500 }), this.redline); }
-    get engineOn() { const c = this.car; return c.rpm >= RUN_RPM && (c.state !== undefined || Date.now() - c.rpmAt < SILENT_MS); }       // (a car that never tells its state: silent is off)
+    get engineOn() { return this.o.starts.on; }
     /** the drive goes on: the engine runs, or it is stopped at a light or drives electrically */
     get active() { return this.engineOn || (!!this.cur && this.car.state === 10); }
     _coolReset() { this.hard = 0; this.need = 0; this.done = 0; this.doneAt = 0; }
@@ -111,11 +113,11 @@ class Warm {
         const c = this.cur; if (!c) return;
         if (!this.active) {
             if (!c.offAt) {
-                c.at = this.record().at; c.offAt = Clock.moment(); c.offMono = now; c.dirty = true;
+                c.at = this.record().at; c.offAt = Clock.moment(); c.dirty = true;
                 const left = this.need > 0 ? Math.ceil(this.need - this.done) : 0; c.hot = this.o.settings.get('cooldown') !== false && left >= 15 ? left : null;
                 this._coolReset();
             }
-            if (c.dirty && now - c.offMono > SAVE_OFF_MS) this._save();
+            if (c.dirty) this._save();
             if (Clock.since(c.offAt) > JOIN_MS) this._end();
             return;
         }
@@ -142,7 +144,7 @@ class Warm {
             if (was && now - was[0] < 15000 && [1, 2, 3].some((i) => isNum(p[i]) && isNum(was[i]) && Math.abs(p[i] - was[i]) > JUMP_C)) this.hist = [];
             this.hist.push(p); if (this.hist.length > 240) this.hist.shift();
         }
-        if (now - c.savedAt > SAVE_MS) this._save();
+        if (now - c.savedAt > (c.index ? SAVE_MS : FIRST_SAVE_MS)) this._save();       // (the first time soon)
     }
     /** hard driving asks for 30 s to 3 min of gentle driving before it is switched off */
     _cool(dt, now) {

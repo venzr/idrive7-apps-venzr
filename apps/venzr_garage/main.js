@@ -19,6 +19,7 @@ const Batt = require('./batt');
 const { Scanner } = require('./scan');
 const { Warm } = require('./warm');
 const { Trans } = require('./trans');
+const { Starts } = require('./starts');
 const Engine = require('./kit/engine');
 const Home = require('./home');
 
@@ -26,10 +27,10 @@ let shared = null;
 /** the parts that work without the screen, once: whichever of background and start comes first */
 function parts(o) {
     if (shared) return shared;
-    const engine = new Engine({ settings: o.settings, dataDir: o.dataDir, log: o.log }), car = Car.watch({ signals: o.signals, log: o.log, engine });
-    const trans = new Trans({ signals: o.signals, log: o.log }), warm = new Warm({ car, engine, trans, settings: o.settings, dir: o.dataDir, log: o.log });
+    const engine = new Engine({ settings: o.settings, dataDir: o.dataDir, log: o.log }), car = Car.watch({ signals: o.signals, log: o.log, engine }), starts = new Starts({ car, dir: o.dataDir, log: o.log });       // (before the parts that go by it)
+    const trans = new Trans({ signals: o.signals, log: o.log }), warm = new Warm({ car, engine, trans, starts, settings: o.settings, dir: o.dataDir, log: o.log });
     const scanner = new Scanner({ signals: o.signals, log: o.log, dir: o.dataDir, speed: () => car.speed, state: () => car.state });
-    const watch = Batt.of({ signals: o.signals, log: o.log, dir: o.dataDir, car });
+    const watch = Batt.of({ signals: o.signals, log: o.log, dir: o.dataDir, car, starts });
     let stopped = false;
     watch.hold = () => stopped || scanner.busy;
     if (o.onPanic) o.onPanic((on) => { stopped = !!on; scanner.stop(on); });       // (Stop all, in any app's settings)
