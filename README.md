@@ -56,11 +56,11 @@ To update later, refresh the source and update the app in the Store. Updating ke
 <td valign="top"><img src="docs/media/performance/ethanol.gif" alt="Ethanol page" width="100%"><br><b>Ethanol</b><br><sub>Ethanol content, tank and history, plus a pre-pull check, a pull check and how much ethanol your stations' E85 really has.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/live-gauges.gif" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap the live bar on the home screen. IAT, boost, timing, fuel pressures, lambda and AFR, knock retard, each with its lowest and highest.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-gauges.gif" alt="Live gauges page" width="100%"><br><b>Live: Gauges</b><br><sub>Tap the live bar on the home screen. Screens for Pull, Temps, Fuel and Daily, as gauges or round dials, each value with its lowest and highest. Change any gauge or make up to two screens of your own.</sub></td>
 <td valign="top"><img src="docs/media/performance/live-cylinders.gif" alt="Live cylinders page" width="100%"><br><b>Live: Cylinders</b><br><sub>Misfires of each cylinder this drive, timing of each cylinder and knock.</sub></td>
 </tr>
 <tr>
-<td valign="top"><img src="docs/media/performance/live-temps.gif" alt="Live temperatures page" width="100%"><br><b>Live: Temps and Fuel</b><br><sub>Oil, coolant, charge air, gearbox, radiator, exhaust; fuel trims, load and battery.</sub></td>
+<td valign="top"><img src="docs/media/performance/live-values.gif" alt="All values: a list in groups, and finding one by its first letters" width="100%"><br><b>Live: All values</b><br><sub>128 values in 12 groups: engine, temperatures, oil, fuel, knock, tires and more. Find one by its first letters, star it, see its last 5 minutes or add it to your gauges.</sub></td>
 <td valign="top"><img src="docs/media/performance/fill-up.gif" alt="Fill-up page" width="100%"><br><b>Fill-up</b><br><sub>How many gallons of E85 and pump gas to add for the blend you want.</sub></td>
 </tr>
 <tr>
@@ -140,7 +140,7 @@ files and never changes them. The code is in [`kit/history-import`](kit/history-
   The run and dyno pages read the intake air and ethanol while they show. With the engine off, these pages and the home screen ask the engine computer for nothing. All of it stops a minute after the car is locked. The drag timer reads the outside air pressure from it now and then, which you can turn off in its settings.
 - **Engine support.** Knock and per-cylinder timing are read only from the DME8FF engine computers (G-series B48, B58, S58 and
   some V8s), where their meaning is known. Other engines get the standard OBD values. What a car
-  doesn't answer is left out and listed at the bottom of the page.
+  doesn't answer says *not in this car*. Many of the values in *All values* have only been tried in the simulated car so far.
 - **One app at a time.** Close Live Data, M Vitals and the old separate apps while you use Performance, so they don't all
   ask the engine computer at once. Garage can stay installed next to it.
 - **Your data stays in the car.** Runs and fill-ups, including where you filled up, are saved in the app's own folder.
@@ -162,7 +162,7 @@ tune and a photo of the screen. For ethanol, a photo of the Sensor page helps mo
   <img src="docs/media/garage/home.gif" alt="Garage home screen: what needs attention, faults, battery health, the next service and warm-up" width="100%">
 </p>
 
-Install it from the same source, see [Install](#install). Live Data is planned.
+Install it from the same source, see [Install](#install).
 
 <table>
 <tr>
