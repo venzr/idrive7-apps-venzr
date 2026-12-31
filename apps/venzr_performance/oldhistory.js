@@ -179,7 +179,7 @@ const SETTINGS = {
     draggy: Object.assign(SAME(['distance', 'rollout', 'slopeLimit', 'highSpeed']), { flat: 'draggy_flat', air: 'draggy_air' }),
     dyno: Object.assign(SAME(['weight', 'body', 'loss', 'calc', 'engine', 'maxRpm', 'ecuTorque']), { air: 'dyno_air' }),
     gforce: SAME(['scale', 'trail', 'flipLat', 'flipLong', 'bbRecord', 'bbBrake', 'bbBrakeG', 'bbPower', 'bbSport', 'bbKeep', 'bbPeakKw']),
-    flex_fuel: SAME(['source', 'interval', 'target', 'tankMode', 'tankSize', 'tankSizeGal', 'fillMode', 'e85Share', 'pumpName', 'pumpShare', 'manualE', 'pullGuard', 'historyDays']),
+    flex_fuel: SAME(['source', 'interval', 'target', 'fillMode', 'e85Share', 'pumpName', 'pumpShare', 'manualE', 'pullGuard', 'historyDays']),
 };
 /** The old apps' settings where this app still has its default. */
 function takeSettings(from, settings, fresh) {
@@ -198,10 +198,10 @@ function takeSettings(from, settings, fresh) {
         // these numbers mean what the unit beside them says
         if (id === 'draggy' && o.speedUnit === now.speedUnit) ['custom', 'customFrom', 'customTo'].forEach((k) => put(k, o[k]));
         if (id === 'flex_fuel' && (o.volumeUnit || 'l') === now.volumeUnit) put('fillAmount', o.fillAmount);
-        // a tank size set by hand in litres
-        if (id === 'flex_fuel' && o.tankMode === 'manual' && (o.volumeUnit || 'l') === 'l' && isNum(o.tankSize)) {
-            const it = settings.item('tankSizeGal'), gal = o.tankSize / 3.785412;
-            put('tankSizeGal', (it.steps || [it.default]).reduce((a, s) => (Math.abs(s - gal) < Math.abs(a - gal) ? s : a)));
+        // a tank size set by hand, as gallons (one worked out by the old app isn't taken: it could be too small)
+        if (id === 'flex_fuel' && o.tankMode === 'manual' && isNum((o.volumeUnit || 'l') === 'l' ? o.tankSize : o.tankSizeGal)) {
+            const gal = Math.round(((o.volumeUnit || 'l') === 'l' ? o.tankSize / 3.785412 : o.tankSizeGal) * 10) / 10;
+            if (gal > 0 && !(now.tankMode === 'manual' && (now.tankSizeGal > 0 || now.tankSize > 0))) { put('tankSizeGal', gal); if (set.tankSizeGal) set.tankMode = 'manual'; }
         }
         if (id === 'flex_fuel' && (o.source === 'RAM' || isObj(obj(own(path.join(from, id), 'bm3find.json')).found))) put('tune', 'bm3');
     });

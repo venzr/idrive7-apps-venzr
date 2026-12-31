@@ -2,7 +2,7 @@
   "id": "venzr_performance",
   "title": "Performance",
   "description": "Drag Timer, Virtual Dyno, G-Force, Flex Fuel, live engine gauges and a logger for Datazap in one app",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "vendor": "custom",
   "loggingId": "VZ01",
   "iconGlyph": "flag",
@@ -999,29 +999,30 @@
     },
     {
       "key": "tankMode",
-      "label": "Fuel tank size",
+      "label": "Tank size entered by hand",
       "type": "choice",
       "default": "auto",
       "options": [
         [
           "auto",
-          "Auto (corrected from the car's fuel level)"
+          "No"
         ],
         [
           "manual",
-          "Set by hand"
+          "Yes"
         ]
       ],
       "when": {
         "_mode": "flex"
-      }
+      },
+      "hidden": true
     },
     {
       "key": "tankSize",
-      "label": "Tank size (Auto starts from this)",
+      "label": "Tank size",
       "type": "number",
       "unit": "l",
-      "default": 59,
+      "default": 0,
       "when": {
         "_mode": "flex",
         "volumeUnit": [
@@ -1029,6 +1030,7 @@
         ]
       },
       "steps": [
+        0,
         40,
         42,
         45,
@@ -1048,14 +1050,17 @@
         85,
         90,
         100
-      ]
+      ],
+      "labels": {
+        "0": "Not set"
+      }
     },
     {
       "key": "tankSizeGal",
-      "label": "Tank size (Auto starts from this)",
+      "label": "Tank size",
       "type": "number",
       "unit": "gal",
-      "default": 15.6,
+      "default": 0,
       "when": {
         "_mode": "flex",
         "volumeUnit": [
@@ -1063,27 +1068,29 @@
         ]
       },
       "labels": {
-        "13.2": "13.2 gal",
-        "15.6": "15.6 gal (3 and 4 Series)",
-        "15.9": "15.9 gal",
-        "18": "18 gal",
-        "21.9": "21.9 gal (G05)"
+        "0": "Not set"
       },
       "steps": [
+        0,
         10,
+        10.6,
         11,
         12,
         13,
         13.2,
+        13.7,
         14,
         15,
         15.6,
         15.9,
         16,
         17,
+        17.2,
+        17.4,
         18,
         19,
         20,
+        20.6,
         21,
         21.9,
         22,
